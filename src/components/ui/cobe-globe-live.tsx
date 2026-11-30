@@ -9,6 +9,11 @@ export interface LiveMarker {
   caseCount?: number
 }
 
+// Starting rotation that puts longitude 20°E (central Africa) front and
+// centre, so the countries shown are visible as soon as the globe appears.
+// Longitude to cobe's phi: PI - (longitude in radians - PI / 2).
+const AFRICA_PHI = Math.PI - ((20 * Math.PI) / 180 - Math.PI / 2)
+
 interface GlobeLiveProps {
   markers?: LiveMarker[]
   className?: string
@@ -66,7 +71,7 @@ export function GlobeLive({
     const canvas = canvasRef.current
     let globe: ReturnType<typeof createGlobe> | null = null
     let animationId: number
-    let phi = 0
+    let phi = AFRICA_PHI
 
     function init() {
       const width = canvas.offsetWidth
@@ -76,7 +81,7 @@ export function GlobeLive({
         devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
         width,
         height: width,
-        phi: 0,
+        phi: AFRICA_PHI,
         theta: 0.2,
         dark: 0,
         diffuse: 1.5,

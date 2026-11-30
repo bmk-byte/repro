@@ -100,10 +100,8 @@ interface LandingTabsProps {
   activeTab: string;
 }
 
-// The page itself never scrolls (enforced by the overflow-hidden root in
-// LandingPage.tsx); this panel gets its own overflow-y-auto so short/narrow
-// viewports that can't fit every card still work, without the page growing
-// past one screen.
+// Takes the space between hero and footer; when the cards need more room
+// the whole page scrolls (see LandingPage.tsx), not this panel on its own.
 const LandingTabs: React.FC<LandingTabsProps> = ({ activeTab }) => {
   const { t } = useTranslation();
   const tabId: TabId = activeTab in PANELS ? (activeTab as TabId) : 'features';
@@ -114,7 +112,7 @@ const LandingTabs: React.FC<LandingTabsProps> = ({ activeTab }) => {
     // Translucent + blurred rather than opaque white, so the page-wide
     // hero-24 background (LandingPage.tsx) still shows through here too —
     // heading text is white since it now sits on a dark backdrop either way.
-    <div className="flex-1 min-h-0 overflow-y-auto bg-stone-950/40 backdrop-blur-md">
+    <div className="flex-1 bg-stone-950/40 backdrop-blur-md">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
         <AnimatePresence mode="wait">
           <motion.div

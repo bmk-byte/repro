@@ -171,7 +171,7 @@ const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <header className={`bg-white border-b border-stone-200 ${className}`} role="banner">
-      <nav className="relative" role="navigation" aria-label={t('common.mainNavigationAriaLabel')}>
+      <nav className="relative" role="navigation" aria-label={t('nav.mainNavigationAriaLabel')}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16">
             <button
@@ -187,7 +187,7 @@ const Navbar: React.FC<NavbarProps> = ({
 
             <div className="flex items-center gap-3">
               {isLandingPage && !isAuthenticated && (
-                <div className="hidden md:flex items-center gap-6" role="navigation" aria-label={t('common.pageSectionsAriaLabel')}>
+                <div className="hidden md:flex items-center gap-6" role="navigation" aria-label={t('nav.pageSectionsAriaLabel')}>
                   {landingPageLinks.map((link) => (
                     <button
                       key={link.id}
@@ -295,7 +295,7 @@ const Navbar: React.FC<NavbarProps> = ({
       </nav>
 
       {isAuthenticated && (
-        <nav className="hidden md:block bg-stone-50 border-t border-stone-200" role="navigation" aria-label={t('common.dashboardNavigationAriaLabel')}>
+        <nav className="hidden md:block bg-stone-50 border-t border-stone-200" role="navigation" aria-label={t('nav.dashboardNavigationAriaLabel')}>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex flex-wrap items-center gap-1 py-2">
               {navigationItems.map((item) => {

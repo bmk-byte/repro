@@ -10,12 +10,12 @@ interface LandingPageProps {
   activeTab: string;
 }
 
-// Single-viewport page: no vertical scroll on the page itself. The parent
-// chain (App.tsx) sizes this to exactly fill the space below the Navbar
-// (h-full at every level), so this only needs to fill 100% of that and
-// never grow past it — CondensedHero and LandingFooter are fixed-size
-// bands, LandingTabs takes the remaining height and owns its own internal
-// scroll for content that can't fit on short viewports.
+// Fills at least the space below the Navbar (so tall screens show hero,
+// panel and footer on one screen), and grows past it when the content is
+// taller, so the whole page scrolls as one. It used to be locked to the
+// viewport with the middle panel scrolling inside itself, which on laptop
+// heights showed a second scrollbar that only moved the section below the
+// hero.
 //
 // Background: Originkit's "hero-24" background image (public/originkit/
 // hero-24/bg-desktop.png), applied here at the page root so it shows behind
@@ -30,11 +30,11 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted, activeTab }) =>
   return (
     <main
       role="main"
-      className="relative h-full w-full overflow-hidden flex flex-col bg-stone-950 bg-cover bg-center"
+      className="relative min-h-full w-full flex flex-col bg-stone-950 bg-cover bg-center"
       style={{ backgroundImage: "url('/originkit/hero-24/bg-desktop.png')" }}
     >
       <GhostBackground />
-      <div className="relative z-10 flex flex-col h-full">
+      <div className="relative z-10 flex flex-col flex-1">
         <CondensedHero onGetStarted={onGetStarted} />
         <LandingTabs activeTab={activeTab} />
         <LandingFooter />

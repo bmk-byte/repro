@@ -13,6 +13,7 @@ import LandingPage from './components/LandingPage';
 import { supabase, handleSupabaseError, testConnection } from './lib/supabase';
 import { toast } from './lib/toast';
 import { reportError } from './lib/errorReporting';
+import { retryOnNetworkError } from './lib/networkErrors';
 import Navbar from './components/Navbar';
 import { useModeratorStatus } from './hooks/useModeratorStatus';
 import { can } from './lib/permissions';
@@ -344,38 +345,59 @@ function DashboardApp() {
     if (!connectionStatus || !session) return;
     
     if (session) {
-      fetchDashboardStats();
+      // Changing tabs clears an earlier error banner, whichever tab is opened.
+      setError(null);
     }
-  }, [activeTab, session, connectionStatus]);
 
-  const fetchDashboardStats = async () => {
+    // Only the dashboard shows these totals. They used to reload on every
+    // tab change, so a dropped connection on, say, Rapid Response showed an
+    // unrelated "stats failed to load" message and reported an error.
+    if (activeTab !== 'dashboard') return;
+
+    let cancelled = false;
+    fetchDashboardStats(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
+    // Keyed on the user's id, not the session object: that is replaced on
+    // every token refresh, which doesn't change the totals.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, session?.user.id, connectionStatus]);
+
+  /** `isCancelled` turns true once the user has left the dashboard. */
+  const fetchDashboardStats = async (isCancelled: () => boolean) => {
     if (!connectionStatus) return;
     
     try {
       setLoading(true);
-      setError(null);
 
-      const { count: totalCount, error: totalError } = await supabase
-        .from('cases')
-        .select('*', { count: 'exact', head: true })
-        .eq('moderation_status', 'approved');
+      const stats = await retryOnNetworkError(async () => {
+        const [casesResult, judgmentsResult] = await Promise.all([
+          supabase
+            .from('cases')
+            .select('*', { count: 'exact', head: true })
+            .eq('moderation_status', 'approved'),
+          supabase
+            .from('judgments')
+            .select('*', { count: 'exact', head: true }),
+        ]);
 
-      if (totalError) throw totalError;
+        if (casesResult.error) throw casesResult.error;
+        if (judgmentsResult.error) throw judgmentsResult.error;
 
-      const { count: judgmentsCount, error: judgmentsError } = await supabase
-        .from('judgments')
-        .select('*', { count: 'exact', head: true });
+        return {
+          totalCases: casesResult.count || 0,
+          totalJudgments: judgmentsResult.count || 0
+        };
+      });
 
-      if (judgmentsError) throw judgmentsError;
-
-      const stats = {
-        totalCases: totalCount || 0,
-        totalJudgments: judgmentsCount || 0
-      };
-
+      if (isCancelled()) return;
       setDashboardStats(stats);
 
     } catch (error) {
+      // Nobody is looking at these totals any more.
+      if (isCancelled()) return;
+
       // Deliberately does NOT call setError() here — that state gates the
       // entire renderContent() output (see the connectionStatus/error
       // branch further down), so a failure fetching two small summary
@@ -386,7 +408,8 @@ function DashboardApp() {
       reportError(error, { context: 'DashboardApp.fetchDashboardStats', category: 'DATA' });
       toast.error(t('app.statsLoadFailed'));
     } finally {
-      setLoading(false);
+      // Once cancelled, the next dashboard load owns the loading state.
+      if (!isCancelled()) setLoading(false);
     }
   };
 
@@ -587,7 +610,7 @@ function DashboardApp() {
       <div
         className={
           !session && !showAuthModal
-            ? 'flex-1 min-h-0 overflow-hidden bg-stone-100 flex flex-col'
+            ? 'flex-1 min-h-0 overflow-y-auto bg-stone-100 flex flex-col'
             : 'flex-1 overflow-x-hidden overflow-y-auto bg-stone-100 p-4 md:p-6'
         }
       >
