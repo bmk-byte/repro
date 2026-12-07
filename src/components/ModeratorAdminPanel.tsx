@@ -6,7 +6,6 @@ import { supabase, handleSupabaseError } from '../lib/supabase';
 import { handleQueryError } from '../lib/errorHandling';
 import { sanitizeEmail } from '../lib/sanitize';
 import { sendEmail } from '../lib/email';
-import { renderEmail } from '../lib/emailTemplates';
 import { Card, Button, Input, ConfirmDialog, Badge, LoadingState, EmptyState } from './ui';
 
 interface Moderator {
@@ -201,10 +200,8 @@ const ModeratorAdminPanel: React.FC = () => {
       sendEmail({
         to: email,
         subject: "You've been granted moderator access on ReproPulse",
-        html: renderEmail({
-          heading: 'Moderator Access Granted',
-          body: "You've been granted moderator access on ReproPulse. You can now review, approve, and reject submissions.",
-        }),
+        heading: 'Moderator Access Granted',
+        body: "You've been granted moderator access on ReproPulse. You can now review, approve, and reject submissions.",
       }).catch((err) => console.error('Failed to send moderator-grant notification email:', err));
       setNewEmail('');
       fetchModerators();
@@ -228,10 +225,8 @@ const ModeratorAdminPanel: React.FC = () => {
       sendEmail({
         to: moderator.email,
         subject: 'Your moderator access on ReproPulse has been revoked',
-        html: renderEmail({
-          heading: 'Moderator Access Revoked',
-          body: 'Your moderator access on ReproPulse has been revoked. If you believe this is a mistake, please contact an administrator.',
-        }),
+        heading: 'Moderator Access Revoked',
+        body: 'Your moderator access on ReproPulse has been revoked. If you believe this is a mistake, please contact an administrator.',
       }).catch((err) => console.error('Failed to send moderator-revoke notification email:', err));
       fetchModerators();
     } catch (error) {

@@ -1,0 +1,77 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { PGlite } from '@electric-sql/pglite';
+
+/**
+ * In-memory Postgres for database tests: real Postgres (PGlite, compiled to
+ * WebAssembly), so row-level security, triggers, SECURITY DEFINER and role
+ * switching behave exactly as on Supabase. No Docker needed, so these run in
+ * the normal `npm test` and in CI.
+ *
+ * Each test database starts from supabase/tests/stubs/legacy_stubs.sql (the
+ * parts of the live schema the tests touch) and then applies the real
+ * migration files under test, unchanged.
+ *
+ * Test files using this must run in Node, not jsdom:
+ *   // @vitest-environment node
+ */
+
+const root = resolve(__dirname, '../../..');
+const read = (relativePath: string) => readFileSync(resolve(root, relativePath), 'utf8');
+
+export interface TestDb {
+  db: PGlite;
+  /** Run SQL as a signed-in user (role `authenticated`, auth.uid() = userId). */
+  asUser<T = Record<string, unknown>>(userId: string, sql: string, params?: unknown[]): Promise<T[]>;
+  /** Run SQL as an anonymous visitor (role `anon`). */
+  asAnon<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
+  /** Run SQL with the service role, as Edge Functions do. */
+  asService<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
+  /** Run SQL as the database owner (postgres), e.g. to seed data. */
+  asOwner<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
+}
+
+export async function createTestDb(migrations: string[] = []): Promise<TestDb> {
+  const db = new PGlite();
+  await db.exec(read('supabase/tests/stubs/legacy_stubs.sql'));
+  for (const migration of migrations) {
+    await db.exec(read(`supabase/migrations/${migration}`));
+  }
+
+  // Each call runs in its own transaction with SET LOCAL, so the role and
+  // JWT claims never leak into the next call.
+  const run = async <T>(setup: string, sql: string, params: unknown[] = []) =>
+    db.transaction(async (tx) => {
+      if (setup) await tx.exec(setup);
+      const result = await tx.query<T>(sql, params);
+      return result.rows;
+    });
+
+  const claims = (sub: string | null, role: string) =>
+    JSON.stringify({ sub, role }).replace(/'/g, "''");
+
+  return {
+    db,
+    asUser: (userId, sql, params) =>
+      run(`SET LOCAL ROLE authenticated; SET LOCAL request.jwt.claims = '${claims(userId, 'authenticated')}';`, sql, params),
+    asAnon: (sql, params) =>
+      run(`SET LOCAL ROLE anon; SET LOCAL request.jwt.claims = '${claims(null, 'anon')}';`, sql, params),
+    asService: (sql, params) =>
+      run(`SET LOCAL ROLE service_role; SET LOCAL request.jwt.claims = '${claims(null, 'service_role')}';`, sql, params),
+    asOwner: (sql, params) => run('', sql, params),
+  };
+}
+
+/** Inserts an auth user and profile, as sign-up does. Returns the id. */
+export async function seedUser(
+  t: TestDb,
+  user: { id: string; email: string; isModerator?: boolean; isAdmin?: boolean; isScorecardEditor?: boolean; organization?: string }
+): Promise<string> {
+  await t.asOwner(`INSERT INTO auth.users (id, email) VALUES ($1, $2)`, [user.id, user.email]);
+  await t.asOwner(
+    `INSERT INTO profiles (id, email, is_moderator, is_admin, is_scorecard_editor, organization)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [user.id, user.email, user.isModerator ?? false, user.isAdmin ?? false, user.isScorecardEditor ?? false, user.organization ?? null]
+  );
+  return user.id;
+}

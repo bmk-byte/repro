@@ -5,7 +5,6 @@ import { supabase, queryWithRetry, handleSupabaseError, verifyTableExists } from
 import { sanitizeSearchTerm, sanitizeOrFilterTerm } from '../lib/sanitize';
 import { toast } from '../lib/toast';
 import { sendEmail } from '../lib/email';
-import { renderEmail } from '../lib/emailTemplates';
 import SubmissionDetailsModal from './SubmissionDetailsModal';
 import DocumentModal from './DocumentModal';
 import SubmissionDetailsCard from './SubmissionDetailsCard';
@@ -576,13 +575,11 @@ const ModerationPage = () => {
           sendEmail({
             to: submitterEmail,
             subject: status === 'approved' ? 'Your submission has been approved' : 'Your submission was not approved',
-            html: renderEmail({
-              heading: status === 'approved' ? 'Submission Approved' : 'Submission Not Approved',
-              body:
-                status === 'approved'
-                  ? `Good news — "${title}" has been reviewed and approved. It's now publicly visible on ReproPulse.`
-                  : `Your submission "${title}" was reviewed and was not approved.${feedback ? `\n\nReviewer feedback: ${feedback}` : ''}`,
-            }),
+            heading: status === 'approved' ? 'Submission Approved' : 'Submission Not Approved',
+            body:
+              status === 'approved'
+                ? `Good news — "${title}" has been reviewed and approved. It's now publicly visible on ReproPulse.`
+                : `Your submission "${title}" was reviewed and was not approved.${feedback ? `\n\nReviewer feedback: ${feedback}` : ''}`,
           }).catch((err) => console.error('Failed to send moderation decision email:', err));
         }
       }

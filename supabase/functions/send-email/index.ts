@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { buildCorsHeaders } from '../_shared/cors.ts';
+import { renderEmail, validateEmailContent } from '../_shared/emailTemplate.ts';
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY');
 const EMAIL_FROM = Deno.env.get('EMAIL_FROM') ?? 'onboarding@resend.dev';
@@ -18,10 +19,15 @@ function errorResponse(message: string, status: number, extraHeaders: Record<str
 const RATE_LIMIT_MAX = 20;
 const RATE_LIMIT_WINDOW_SECONDS = 60 * 60;
 
+// Callers send plain text; the HTML is built here from a fixed, escaped
+// template (see _shared/emailTemplate.ts). Raw HTML from the browser is no
+// longer accepted.
 interface SendEmailRequest {
-  to: string;
-  subject: string;
-  html: string;
+  to?: unknown;
+  subject?: unknown;
+  heading?: unknown;
+  body?: unknown;
+  html?: unknown;
 }
 
 Deno.serve(async (req) => {
@@ -76,10 +82,38 @@ Deno.serve(async (req) => {
     return errorResponse('Invalid JSON body', 400, corsHeaders);
   }
 
-  const { to, subject, html } = body;
-  if (!to || !subject || !html) {
-    return errorResponse('to, subject and html are required', 400, corsHeaders);
+  if (body.html !== undefined) {
+    return errorResponse('Raw html is no longer accepted; send heading and body instead', 400, corsHeaders, 'html_not_accepted');
   }
+
+  const { to } = body;
+  if (typeof to !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to.trim())) {
+    return errorResponse('to must be a single email address', 400, corsHeaders);
+  }
+
+  const invalid = validateEmailContent(body);
+  if (invalid) {
+    return errorResponse(invalid, 400, corsHeaders);
+  }
+  const subject = body.subject as string;
+  const heading = body.heading as string;
+  const text = body.body as string;
+
+  // Only addresses the app has a reason to email (see migration
+  // 20261207090100_restrict_email_recipients.sql). Fails CLOSED: unlike the
+  // rate limiter above, an unchecked recipient would reopen the relay.
+  const { data: recipientAllowed, error: recipientError } = await supabase.rpc('email_recipient_allowed', {
+    p_recipient: to,
+  });
+  if (recipientError) {
+    console.error('send-email recipient check failed, refusing:', recipientError.message);
+    return errorResponse('Could not verify the recipient', 503, corsHeaders, 'recipient_check_failed');
+  }
+  if (recipientAllowed !== true) {
+    return errorResponse('Recipient not allowed', 403, corsHeaders, 'recipient_not_allowed');
+  }
+
+  const html = renderEmail({ heading, body: text });
 
   const resendRes = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -87,7 +121,7 @@ Deno.serve(async (req) => {
       Authorization: `Bearer ${RESEND_API_KEY}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ from: EMAIL_FROM, to, subject, html }),
+    body: JSON.stringify({ from: EMAIL_FROM, to: to.trim(), subject, html }),
   });
 
   const resendData = await resendRes.json();

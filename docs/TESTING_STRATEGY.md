@@ -7,6 +7,29 @@
 | Frontend unit tests | Vitest + Testing Library | `npm test` | Yes — blocking (`.github/workflows/ci.yml`) |
 | Edge Function unit tests | Deno's built-in test runner | `deno test supabase/functions/_shared/` | Not yet — see below |
 | Database function tests | pgTAP, via the Supabase CLI | `supabase start && supabase test db` | Not yet — see below |
+| Database security tests (RLS, triggers, SECURITY DEFINER functions) | Vitest + PGlite (real Postgres in WebAssembly) | `npm test` | Yes — blocking, part of `npm test` |
+
+## Database security tests (Vitest + PGlite)
+
+`src/test/db/` runs migrations against a real Postgres engine compiled to
+WebAssembly ([PGlite](https://pglite.dev)), inside the normal `npm test`.
+No Docker or Supabase stack is needed, so these run locally and in CI.
+
+- `src/test/db/harness.ts` creates a fresh database per test file: it loads
+  `supabase/tests/stubs/legacy_stubs.sql`, then the real migration files
+  under test, unchanged.
+- The stubs copy the parts of the live schema the tests touch (Supabase
+  roles, `auth.uid()`, `profiles`, role helper functions). They copy live
+  definitions as deployed, flaws included, so a fix is proven against the
+  real starting point. They are needed because the full migration history
+  cannot be replayed on an empty database: `cases`, `countries` and several
+  policies were created outside it.
+- Helpers run SQL as `authenticated` (with a chosen `auth.uid()`), `anon`,
+  `service_role` or the owner, each in its own transaction.
+- Files using the harness start with `// @vitest-environment node`.
+
+Not covered by PGlite: extensions it does not ship (pg_cron, pg_net) and
+Supabase Storage. Migrations that need them are tested around those calls.
 
 ## Frontend (Vitest)
 

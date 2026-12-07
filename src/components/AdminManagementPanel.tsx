@@ -6,7 +6,6 @@ import { supabase } from '../lib/supabase';
 import { handleQueryError } from '../lib/errorHandling';
 import { sanitizeEmail } from '../lib/sanitize';
 import { sendEmail } from '../lib/email';
-import { renderEmail } from '../lib/emailTemplates';
 import { Card, Button, Input, ConfirmDialog } from './ui';
 import { AuditLogPanel } from './ModeratorAdminPanel';
 
@@ -86,10 +85,8 @@ const AdminManagementPanel: React.FC = () => {
       sendEmail({
         to: email,
         subject: "You've been granted admin access on ReproPulse",
-        html: renderEmail({
-          heading: 'Admin Access Granted',
-          body: "You've been granted full system admin access on ReproPulse — every moderator capability, plus unrestricted access across all organizations' data for system-level changes.",
-        }),
+        heading: 'Admin Access Granted',
+        body: "You've been granted full system admin access on ReproPulse — every moderator capability, plus unrestricted access across all organizations' data for system-level changes.",
       }).catch((err) => console.error('Failed to send admin-grant notification email:', err));
       setNewEmail('');
       fetchAdmins();
@@ -113,10 +110,8 @@ const AdminManagementPanel: React.FC = () => {
       sendEmail({
         to: admin.email,
         subject: 'Your admin access on ReproPulse has been revoked',
-        html: renderEmail({
-          heading: 'Admin Access Revoked',
-          body: 'Your full system admin access on ReproPulse has been revoked. If you believe this is a mistake, please contact another admin.',
-        }),
+        heading: 'Admin Access Revoked',
+        body: 'Your full system admin access on ReproPulse has been revoked. If you believe this is a mistake, please contact another admin.',
       }).catch((err) => console.error('Failed to send admin-revoke notification email:', err));
       fetchAdmins();
     } catch (error) {

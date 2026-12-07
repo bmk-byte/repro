@@ -9,7 +9,6 @@ import { useFormDraft } from '../hooks/useFormDraft';
 import { createSafeDisplayName, safeFileExtension } from '../lib/sanitize';
 import { Input, Select, Textarea, Button } from './ui';
 import { sendEmail } from '../lib/email';
-import { renderEmail } from '../lib/emailTemplates';
 
 interface RapidResponseCaseFormProps {
   onSuccess: () => void;
@@ -456,12 +455,10 @@ const RapidResponseCaseForm: React.FC<RapidResponseCaseFormProps> = ({
                   subject: isUrgent
                     ? t('caseForm.emails.urgentModeratorSubject')
                     : t('caseForm.emails.newSubmissionModeratorSubject'),
-                  html: renderEmail({
-                    heading: isUrgent
-                      ? t('caseForm.emails.urgentModeratorHeading')
-                      : t('caseForm.emails.newSubmissionModeratorHeading'),
-                    body: t('caseForm.emails.moderatorBody', { caseTitle: formData.case_filed }),
-                  }),
+                  heading: isUrgent
+                    ? t('caseForm.emails.urgentModeratorHeading')
+                    : t('caseForm.emails.newSubmissionModeratorHeading'),
+                  body: t('caseForm.emails.moderatorBody', { caseTitle: formData.case_filed }),
                 })
               )
             );
@@ -481,10 +478,8 @@ const RapidResponseCaseForm: React.FC<RapidResponseCaseFormProps> = ({
           sendEmail({
             to: user.email,
             subject: t('caseForm.emails.submitterSubject'),
-            html: renderEmail({
-              heading: t('caseForm.emails.submitterHeading'),
-              body: t('caseForm.emails.submitterBody', { caseTitle: formData.case_filed }),
-            }),
+            heading: t('caseForm.emails.submitterHeading'),
+            body: t('caseForm.emails.submitterBody', { caseTitle: formData.case_filed }),
           }).catch((err) => console.error('Failed to send submitter confirmation email:', err));
         }
       }

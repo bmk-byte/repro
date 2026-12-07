@@ -10,7 +10,6 @@ import { useFormDraft } from '../../hooks/useFormDraft';
 import { createSafeDisplayName, safeFileExtension } from '../../lib/sanitize';
 import { Input, Select, Textarea, Button, TagListInput } from '../ui';
 import { sendEmail } from '../../lib/email';
-import { renderEmail } from '../../lib/emailTemplates';
 import { CASE_CATEGORIES } from '../../constants/caseCategories';
 
 interface SubmitCaseFormProps {
@@ -507,10 +506,8 @@ const SubmitCaseForm: React.FC<SubmitCaseFormProps> = ({
                 sendEmail({
                   to: email,
                   subject: 'New submission awaiting review',
-                  html: renderEmail({
-                    heading: 'New Submission Awaiting Review',
-                    body: `A new case, "${formData.title}", has been submitted and needs moderation.`,
-                  }),
+                  heading: 'New Submission Awaiting Review',
+                  body: `A new case, "${formData.title}", has been submitted and needs moderation.`,
                 })
               )
             );
@@ -530,10 +527,8 @@ const SubmitCaseForm: React.FC<SubmitCaseFormProps> = ({
           sendEmail({
             to: user.email,
             subject: 'We received your submission',
-            html: renderEmail({
-              heading: 'Submission Received',
-              body: `Thanks for submitting "${formData.title}". Our moderators will review it, and you'll be notified once a decision is made.`,
-            }),
+            heading: 'Submission Received',
+            body: `Thanks for submitting "${formData.title}". Our moderators will review it, and you'll be notified once a decision is made.`,
           }).catch((err) => console.error('Failed to send submitter confirmation email:', err));
         }
 

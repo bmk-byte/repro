@@ -1,10 +1,16 @@
 import { supabase } from './supabase';
 import { reportError } from './errorReporting';
 
+/**
+ * Plain text only. The send-email Edge Function escapes it and renders the
+ * branded HTML itself (supabase/functions/_shared/emailTemplate.ts), and only
+ * sends to recipients the app has a reason to email.
+ */
 interface SendEmailOptions {
   to: string;
   subject: string;
-  html: string;
+  heading: string;
+  body: string;
 }
 
 const SEND_EMAIL_TIMEOUT_MS = 15_000;
@@ -24,9 +30,9 @@ export class SendEmailTimeoutError extends Error {
  * time instead of leaving the caller waiting indefinitely; the caller
  * decides whether to surface a retry option to the user.
  */
-export async function sendEmail({ to, subject, html }: SendEmailOptions) {
+export async function sendEmail({ to, subject, heading, body }: SendEmailOptions) {
   const invokePromise = supabase.functions.invoke('send-email', {
-    body: { to, subject, html },
+    body: { to, subject, heading, body },
   });
 
   const timeoutPromise = new Promise<never>((_, reject) => {
