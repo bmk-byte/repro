@@ -30,6 +30,9 @@ const ROUTE_LOADERS: Record<string, () => Promise<unknown>> = {
   judgments: () => import('../components/JudgmentsPage'),
   resources: () => import('../components/ResourcesPage'),
   settings: () => import('../components/SettingsPage'),
+  'module-roles': () => import('../core/access/ModuleRolesAdminPanel'),
+  'audit-log': () => import('../core/audit/AuditLogAdminPanel'),
+  indicators: () => import('../core/indicators/IndicatorsPage'),
 };
 
 export function prefetchRoute(tabId: string): void {

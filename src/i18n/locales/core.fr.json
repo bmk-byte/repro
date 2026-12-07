@@ -1,0 +1,115 @@
+{
+  "modules": {
+    "switcher": "Modules",
+    "repropulse": "RePropulse",
+    "scorecard": "Tableau de bord",
+    "sawasawa": "Champions Sawa Sawa"
+  },
+  "nav": {
+    "moduleRoles": "Rôles par module",
+    "auditLog": "Journal d'audit",
+    "indicators": "Indicateurs"
+  },
+  "roles": {
+    "title": "Rôles par module",
+    "subtitle": "Qui détient quel rôle dans chaque module. Les rôles RePropulse et Tableau de bord suivent les écrans Modérateurs, Administrateurs et Éditeurs existants et sont affichés ici en lecture seule.",
+    "module": "Module",
+    "allModules": "Tous les modules",
+    "user": "Utilisateur",
+    "role": "Rôle",
+    "organisation": "Organisation",
+    "allOrganisations": "Toutes les organisations",
+    "source": "Origine",
+    "granted": "Attribué le",
+    "actions": "Actions",
+    "revoke": "Retirer",
+    "revokeConfirm": "Retirer le rôle {{role}} dans {{module}} à {{user}} ?",
+    "grantTitle": "Attribuer un rôle Sawa Sawa",
+    "userEmail": "E-mail de l'utilisateur",
+    "grant": "Attribuer le rôle",
+    "granted_ok": "Rôle attribué",
+    "revoked_ok": "Rôle retiré",
+    "userNotFound": "Aucun utilisateur inscrit avec cet e-mail",
+    "noSawaSawaRoles": "Les rôles Sawa Sawa seront disponibles une fois ce module installé.",
+    "sources": {
+      "admin": "Attribué par un administrateur",
+      "legacy_flags": "Depuis les écrans existants",
+      "approval": "Inscription approuvée"
+    },
+    "empty": "Aucun rôle à afficher"
+  },
+  "audit": {
+    "title": "Journal d'audit",
+    "subtitle": "Chaque modification, consultation de données sensibles et export, du plus récent au plus ancien. Les entrées ne peuvent être ni modifiées ni supprimées.",
+    "when": "Date",
+    "who": "Qui",
+    "module": "Module",
+    "entity": "Enregistrement",
+    "action": "Action",
+    "changes": "Modifications",
+    "from": "Du",
+    "to": "Au",
+    "actor": "E-mail de l'utilisateur",
+    "entityType": "Type d'enregistrement",
+    "allActions": "Toutes les actions",
+    "apply": "Appliquer les filtres",
+    "previous": "Précédent",
+    "next": "Suivant",
+    "page": "Page {{page}}",
+    "empty": "Aucune entrée ne correspond à ces filtres",
+    "system": "Système"
+  },
+  "notifications": {
+    "open": "Notifications ({{count}} non lues)",
+    "title": "Notifications",
+    "markAllRead": "Tout marquer comme lu",
+    "empty": "Vous n'avez aucune notification"
+  },
+  "files": {
+    "title": "Pièces jointes",
+    "add": "Ajouter un fichier",
+    "uploading": "Envoi…",
+    "download": "Télécharger",
+    "empty": "Aucun fichier joint",
+    "tooLarge": "Les fichiers ne doivent pas dépasser {{size}} Mo",
+    "badType": "Types acceptés : PDF, images (JPG, PNG, WebP), Word (.docx) et Excel (.xlsx)",
+    "uploaded": "Fichier joint",
+    "failed": "Impossible de joindre le fichier"
+  },
+  "indicators": {
+    "title": "Indicateurs",
+    "subtitle": "Calculés sur le serveur à partir des mêmes définitions pour chaque graphique et export.",
+    "from": "Du",
+    "to": "Au",
+    "country": "Pays",
+    "allCountries": "Tous les pays",
+    "breakdown": "Ventiler par",
+    "none": "Aucune",
+    "total": "Total",
+    "target": "Cible",
+    "baseline": "Référence",
+    "noTarget": "Aucune cible définie",
+    "overTime": "Dans le temps",
+    "byCategory": "Par {{name}}",
+    "targetsVsActuals": "Cible et réalisé",
+    "actual": "Réalisé",
+    "suppressed": "Certains nombres inférieurs à 5 sont masqués pour protéger les personnes concernées.",
+    "hiddenValue": "<5",
+    "exportPdf": "Exporter en PDF",
+    "exportXlsx": "Exporter en Excel",
+    "generated": "Généré le {{at}}",
+    "filters": "Filtres",
+    "failed": "Impossible de calculer cet indicateur",
+    "dimensions": {
+      "country": "pays",
+      "district": "district",
+      "sex": "sexe",
+      "age": "tranche d'âge",
+      "organisation": "organisation"
+    }
+  },
+  "sawasawa": {
+    "title": "Champions Sawa Sawa",
+    "comingSoon": "Ce module est en cours de mise en place. Votre accès est prêt ; les écrans arrivent dans la prochaine version."
+  }
+}

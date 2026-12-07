@@ -42,6 +42,27 @@ CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$
   )
 $$;
 
+-- Supabase Storage: just the two tables policies are written against --------
+CREATE SCHEMA IF NOT EXISTS storage;
+GRANT USAGE ON SCHEMA storage TO anon, authenticated, service_role;
+CREATE TABLE storage.buckets (
+  id text PRIMARY KEY,
+  name text NOT NULL,
+  public boolean DEFAULT false,
+  file_size_limit bigint,
+  allowed_mime_types text[]
+);
+CREATE TABLE storage.objects (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  bucket_id text REFERENCES storage.buckets(id),
+  name text,
+  owner uuid,
+  created_at timestamptz DEFAULT now()
+);
+ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+GRANT SELECT, INSERT, UPDATE, DELETE ON storage.objects TO authenticated;
+GRANT ALL ON storage.objects, storage.buckets TO service_role;
+
 -- countries (created outside the migrations; columns per 20261001075948) ------
 CREATE TABLE public.countries (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -136,6 +157,30 @@ BEGIN
 END;
 $$;
 GRANT EXECUTE ON FUNCTION public.admin_set_scorecard_editor(text, boolean) TO authenticated;
+
+-- 20260903090000, unchanged.
+CREATE FUNCTION public.admin_set_moderator(target_email text, should_grant boolean)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'public' AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM profiles WHERE profiles.id = auth.uid() AND profiles.is_admin = true) THEN
+    RAISE EXCEPTION 'Only admins can change moderator status';
+  END IF;
+  PERFORM set_config('app.trusted_profile_write', 'on', true);
+  UPDATE profiles SET is_moderator = should_grant WHERE profiles.email = target_email;
+END;
+$$;
+-- 20260903080000, unchanged.
+CREATE FUNCTION public.admin_set_admin(target_email text, should_grant boolean)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'public' AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM profiles WHERE profiles.id = auth.uid() AND profiles.is_admin = true) THEN
+    RAISE EXCEPTION 'Only admins can change admin status';
+  END IF;
+  PERFORM set_config('app.trusted_profile_write', 'on', true);
+  UPDATE profiles SET is_admin = should_grant WHERE profiles.email = target_email;
+END;
+$$;
+GRANT EXECUTE ON FUNCTION public.admin_set_moderator(text, boolean), public.admin_set_admin(text, boolean) TO authenticated;
 
 -- 20260903080000 as deployed (SECURITY DEFINER, so its role check never fires).
 CREATE FUNCTION public.protect_privileged_profile_columns() RETURNS trigger

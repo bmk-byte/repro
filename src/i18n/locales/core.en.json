@@ -1,0 +1,115 @@
+{
+  "modules": {
+    "switcher": "Modules",
+    "repropulse": "RePropulse",
+    "scorecard": "Scorecard",
+    "sawasawa": "Sawa Sawa Champions"
+  },
+  "nav": {
+    "moduleRoles": "Module roles",
+    "auditLog": "Audit log",
+    "indicators": "Indicators"
+  },
+  "roles": {
+    "title": "Module roles",
+    "subtitle": "Who holds which role in each module. RePropulse and Scorecard roles follow the existing Moderators, Admins and Scorecard editors screens and are shown here read-only.",
+    "module": "Module",
+    "allModules": "All modules",
+    "user": "User",
+    "role": "Role",
+    "organisation": "Organisation",
+    "allOrganisations": "All organisations",
+    "source": "Source",
+    "granted": "Granted",
+    "actions": "Actions",
+    "revoke": "Revoke",
+    "revokeConfirm": "Revoke {{role}} in {{module}} from {{user}}?",
+    "grantTitle": "Grant a Sawa Sawa role",
+    "userEmail": "User's email",
+    "grant": "Grant role",
+    "granted_ok": "Role granted",
+    "revoked_ok": "Role revoked",
+    "userNotFound": "No user with that email has signed up yet",
+    "noSawaSawaRoles": "Sawa Sawa roles become available when that module is installed.",
+    "sources": {
+      "admin": "Granted by an admin",
+      "legacy_flags": "From existing screens",
+      "approval": "Approved sign-up"
+    },
+    "empty": "No roles to show"
+  },
+  "audit": {
+    "title": "Audit log",
+    "subtitle": "Every change, view of sensitive data and export, newest first. Entries cannot be edited or deleted.",
+    "when": "When",
+    "who": "Who",
+    "module": "Module",
+    "entity": "Record",
+    "action": "Action",
+    "changes": "Changes",
+    "from": "From",
+    "to": "To",
+    "actor": "User email",
+    "entityType": "Record type",
+    "allActions": "All actions",
+    "apply": "Apply filters",
+    "previous": "Previous",
+    "next": "Next",
+    "page": "Page {{page}}",
+    "empty": "No entries match these filters",
+    "system": "System"
+  },
+  "notifications": {
+    "open": "Notifications ({{count}} unread)",
+    "title": "Notifications",
+    "markAllRead": "Mark all as read",
+    "empty": "You have no notifications"
+  },
+  "files": {
+    "title": "Attachments",
+    "add": "Add a file",
+    "uploading": "Uploading…",
+    "download": "Download",
+    "empty": "No files attached",
+    "tooLarge": "Files must be {{size}} MB or smaller",
+    "badType": "Allowed file types: PDF, images (JPG, PNG, WebP), Word (.docx) and Excel (.xlsx)",
+    "uploaded": "File attached",
+    "failed": "Could not attach the file"
+  },
+  "indicators": {
+    "title": "Indicators",
+    "subtitle": "Calculated on the server from the same definitions for every chart and export.",
+    "from": "From",
+    "to": "To",
+    "country": "Country",
+    "allCountries": "All countries",
+    "breakdown": "Break down by",
+    "none": "None",
+    "total": "Total",
+    "target": "Target",
+    "baseline": "Baseline",
+    "noTarget": "No target set",
+    "overTime": "Over time",
+    "byCategory": "By {{name}}",
+    "targetsVsActuals": "Target vs actual",
+    "actual": "Actual",
+    "suppressed": "Some numbers below 5 are hidden to protect the people they describe.",
+    "hiddenValue": "<5",
+    "exportPdf": "Export PDF",
+    "exportXlsx": "Export Excel",
+    "generated": "Generated {{at}}",
+    "filters": "Filters",
+    "failed": "Could not calculate this indicator",
+    "dimensions": {
+      "country": "country",
+      "district": "district",
+      "sex": "sex",
+      "age": "age group",
+      "organisation": "organisation"
+    }
+  },
+  "sawasawa": {
+    "title": "Sawa Sawa Champions",
+    "comingSoon": "This module is being set up. Your access is ready; the screens arrive in the next release."
+  }
+}

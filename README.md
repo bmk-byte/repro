@@ -48,6 +48,9 @@ Every change is a SQL migration in `supabase/migrations/`. Never edit production
 | Document | Covers |
 |---|---|
 | `docs/architecture-audit.md` | How the system is built today, risks, and the plan for shared platform capabilities |
+| `docs/schema-layout.md` | How the three modules' data is laid out and kept apart |
+| `docs/core-platform.md` | Shared capabilities: module roles, audit log, files, notifications, indicators |
+| `docs/scheduler.md` | Scheduled jobs and their one-time setup |
 | `docs/SYSTEM_EVOLUTION.md` | History of architecture and security decisions |
 | `docs/DATABASE_GOVERNANCE.md` | How migrations are written, reviewed and applied |
 | `docs/TESTING_STRATEGY.md` | Test layers: Vitest, database tests on PGlite, Deno, pgTAP |

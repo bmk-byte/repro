@@ -14,6 +14,8 @@ import miscEn from './locales/misc.en.json';
 import miscFr from './locales/misc.fr.json';
 import scorecardEn from './locales/scorecard.en.json';
 import scorecardFr from './locales/scorecard.fr.json';
+import coreEn from './locales/core.en.json';
+import coreFr from './locales/core.fr.json';
 import { getLanguagePreference } from '../lib/languagePreference';
 
 // Split into multiple namespaces (rather than one giant translation.json) so
@@ -23,7 +25,7 @@ import { getLanguagePreference } from '../lib/languagePreference';
 // covered first: nav, auth, settings, landing, dashboard, cases, judgments,
 // laws, resources, footer.
 i18n.use(initReactI18next).init({
-  ns: ['translation', 'forms', 'moderation', 'rapidResponse', 'analytics', 'misc', 'scorecard'],
+  ns: ['translation', 'forms', 'moderation', 'rapidResponse', 'analytics', 'misc', 'scorecard', 'core'],
   defaultNS: 'translation',
   resources: {
     en: {
@@ -34,6 +36,7 @@ i18n.use(initReactI18next).init({
       analytics: analyticsEn,
       misc: miscEn,
       scorecard: scorecardEn,
+      core: coreEn,
     },
     fr: {
       translation: fr,
@@ -43,6 +46,7 @@ i18n.use(initReactI18next).init({
       analytics: analyticsFr,
       misc: miscFr,
       scorecard: scorecardFr,
+      core: coreFr,
     },
   },
   lng: getLanguagePreference(),

@@ -1,13 +1,15 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { Scale, Menu, X, Bell, ChevronDown, LayoutDashboard, Upload, Shield, ShieldCheck, KeyRound, Send, Gavel, BookOpen, ScrollText, Settings, LogOut, User, AlertOctagon, BarChart2, FileSpreadsheet, Award, UserCog, Plus } from 'lucide-react';
+import { Scale, Menu, X, Bell, ChevronDown, LayoutDashboard, Upload, Shield, ShieldCheck, KeyRound, Send, Gavel, BookOpen, ScrollText, Settings, LogOut, User, AlertOctagon, BarChart2, FileSpreadsheet, Award, UserCog, Plus, Layers, Users, History, Gauge } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { toast } from '../lib/toast';
 import { Button, LanguageSwitcher } from './ui';
 import { prefetchRoute } from '../lib/routePrefetch';
 import { clearAllFormDrafts } from '../hooks/useFormDraft';
 import NavDropdown, { type NavMenuItem } from './NavDropdown';
+import NotificationBell from '../core/notifications/NotificationBell';
+import type { ModuleKey } from '../core/access/moduleRoles';
 
 interface NavbarProps {
   className?: string;
@@ -24,6 +26,9 @@ interface NavbarProps {
   isAdmin?: boolean;
   /** Independent of the moderator/admin hierarchy — see src/lib/permissions.ts. */
   isScorecardEditor?: boolean;
+  /** Modules the user holds a role in (core_user_module_roles); drives the module switcher. */
+  modules?: ModuleKey[];
+  userId?: string;
   userProfile?: any;
   onSignInClick?: () => void;
 }
@@ -39,10 +44,13 @@ const Navbar: React.FC<NavbarProps> = ({
   isModerator = false,
   isAdmin = false,
   isScorecardEditor = false,
+  modules = [],
+  userId,
   userProfile,
   onSignInClick
 }) => {
   const { t } = useTranslation();
+  const { t: tc } = useTranslation('core');
   const navigate = useNavigate();
   const [notificationCount, setNotificationCount] = React.useState(0);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
@@ -138,7 +146,17 @@ const Navbar: React.FC<NavbarProps> = ({
     { id: 'judgments', label: t('nav.judgments'), icon: Gavel },
     { id: 'laws', label: t('nav.laws'), icon: BookOpen },
     { id: 'resources', label: t('nav.resources'), icon: ScrollText },
+    { id: 'indicators', label: tc('nav.indicators'), icon: Gauge },
   ];
+
+  // Shown only to people who can open more than one module. Ids are tabs:
+  // 'dashboard' is RePropulse's home.
+  const MODULE_ITEMS: Record<ModuleKey, NavMenuItem> = {
+    repropulse: { id: 'dashboard', label: tc('modules.repropulse'), icon: Scale },
+    scorecard: { id: 'scorecard', label: tc('modules.scorecard'), icon: Award },
+    sawasawa: { id: 'sawasawa', label: tc('modules.sawasawa'), icon: Users },
+  };
+  const moduleMenuItems: NavMenuItem[] = modules.length > 1 ? modules.map((m) => MODULE_ITEMS[m]) : [];
 
   // Admin-only management screens — grouped under a single "Admin" dropdown
   // instead of flat top-level tabs, since the nav bar was running out of
@@ -149,6 +167,8 @@ const Navbar: React.FC<NavbarProps> = ({
     { id: 'moderator-admin', label: t('nav.moderators'), icon: ShieldCheck },
     { id: 'admin-management', label: t('nav.admins'), icon: KeyRound },
     { id: 'scorecard-editor-admin', label: t('nav.scorecardEditors'), icon: UserCog },
+    { id: 'module-roles', label: tc('nav.moduleRoles'), icon: Layers },
+    { id: 'audit-log', label: tc('nav.auditLog'), icon: History },
   ] : [];
 
   // Every "add content" destination lives under one "New" menu instead of
@@ -225,6 +245,8 @@ const Navbar: React.FC<NavbarProps> = ({
                 </button>
               )}
 
+              {isAuthenticated && userId && <NotificationBell userId={userId} />}
+
               {isAuthenticated && userProfile && (
                 <div className="relative" ref={userMenuRef}>
                   <button
@@ -298,6 +320,15 @@ const Navbar: React.FC<NavbarProps> = ({
         <nav className="hidden md:block bg-stone-50 border-t border-stone-200" role="navigation" aria-label={t('nav.dashboardNavigationAriaLabel')}>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex flex-wrap items-center gap-1 py-2">
+              {moduleMenuItems.length > 0 && (
+                <NavDropdown
+                  label={tc('modules.switcher')}
+                  icon={Layers}
+                  items={moduleMenuItems}
+                  activeTab={activeTab}
+                  onSelect={selectTab}
+                />
+              )}
               {navigationItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
@@ -390,6 +421,7 @@ const Navbar: React.FC<NavbarProps> = ({
                 })}
 
                 {[
+                  { key: 'modules', title: tc('modules.switcher'), items: moduleMenuItems },
                   { key: 'library', title: t('nav.library'), items: libraryMenuItems },
                   { key: 'new', title: t('nav.new'), items: createMenuItems },
                   { key: 'admin', title: t('nav.admin'), items: adminMenuItems },

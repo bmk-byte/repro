@@ -31,12 +31,24 @@ export interface TestDb {
   asOwner<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
 }
 
-export async function createTestDb(migrations: string[] = []): Promise<TestDb> {
+/** Hotfix migrations, then the Phase 1 core platform, in apply order. */
+export const CORE_MIGRATIONS = [
+  '20261207090000_enforce_privileged_profile_column_lock.sql',
+  '20261207090100_restrict_email_recipients.sql',
+  '20261207100000_core_organisations_and_districts.sql',
+  '20261207100100_core_audit_log.sql',
+  '20261207100200_core_module_roles.sql',
+  '20261207100300_core_files.sql',
+  '20261207100400_core_notifications_and_scheduler.sql',
+  '20261207100500_core_indicators.sql',
+];
+
+export async function createTestDb(
+  migrations: string[] = [],
+  options: { beforeMigrations?: (t: TestDb) => Promise<void> } = {}
+): Promise<TestDb> {
   const db = new PGlite();
   await db.exec(read('supabase/tests/stubs/legacy_stubs.sql'));
-  for (const migration of migrations) {
-    await db.exec(read(`supabase/migrations/${migration}`));
-  }
 
   // Each call runs in its own transaction with SET LOCAL, so the role and
   // JWT claims never leak into the next call.
@@ -50,7 +62,7 @@ export async function createTestDb(migrations: string[] = []): Promise<TestDb> {
   const claims = (sub: string | null, role: string) =>
     JSON.stringify({ sub, role }).replace(/'/g, "''");
 
-  return {
+  const t: TestDb = {
     db,
     asUser: (userId, sql, params) =>
       run(`SET LOCAL ROLE authenticated; SET LOCAL request.jwt.claims = '${claims(userId, 'authenticated')}';`, sql, params),
@@ -60,6 +72,12 @@ export async function createTestDb(migrations: string[] = []): Promise<TestDb> {
       run(`SET LOCAL ROLE service_role; SET LOCAL request.jwt.claims = '${claims(null, 'service_role')}';`, sql, params),
     asOwner: (sql, params) => run('', sql, params),
   };
+
+  if (options.beforeMigrations) await options.beforeMigrations(t);
+  for (const migration of migrations) {
+    await db.exec(read(`supabase/migrations/${migration}`));
+  }
+  return t;
 }
 
 /** Inserts an auth user and profile, as sign-up does. Returns the id. */

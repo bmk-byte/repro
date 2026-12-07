@@ -16,6 +16,7 @@ import { reportError } from './lib/errorReporting';
 import { retryOnNetworkError } from './lib/networkErrors';
 import Navbar from './components/Navbar';
 import { useModeratorStatus } from './hooks/useModeratorStatus';
+import { useModuleRoles } from './core/access/useModuleRoles';
 import { can } from './lib/permissions';
 import { schedulePrefetchAllRoutes } from './lib/routePrefetch';
 
@@ -42,6 +43,10 @@ const ScorecardAnalysisPage = lazyWithRetry(() => import('./scorecard/pages/Anal
 const ScorecardCountryDetailPage = lazyWithRetry(() => import('./scorecard/pages/CountryDetailPage'));
 const ScorecardEditorAdminPanel = lazyWithRetry(() => import('./scorecard/components/ScorecardEditorAdminPanel'));
 const TermsOfUsePage = lazyWithRetry(() => import('./components/legal/TermsOfUsePage'));
+const ModuleRolesAdminPanel = lazyWithRetry(() => import('./core/access/ModuleRolesAdminPanel'));
+const AuditLogAdminPanel = lazyWithRetry(() => import('./core/audit/AuditLogAdminPanel'));
+const IndicatorsPage = lazyWithRetry(() => import('./core/indicators/IndicatorsPage'));
+const SawaSawaHome = lazyWithRetry(() => import('./sawasawa/SawaSawaHome'));
 const PrivacyPolicyPage = lazyWithRetry(() => import('./components/legal/PrivacyPolicyPage'));
 
 interface Profile {
@@ -102,7 +107,10 @@ function DashboardApp() {
   // and browser back/forward work — e.g. /cases, /judgments, /moderation.
   const navigate = useNavigate();
   const location = useLocation();
-  const activeTab = location.pathname === '/' ? 'dashboard' : location.pathname.slice(1);
+  // /repropulse and /repropulse/<tab> are aliases for / and /<tab>, so the
+  // module has its own URL space without breaking any existing link.
+  const tabPath = location.pathname.replace(/^\/repropulse(?=\/|$)/, '').replace(/\/+$/, '') || '/';
+  const activeTab = tabPath === '/' ? 'dashboard' : tabPath.slice(1);
   const setActiveTab = React.useCallback(
     (tab: string) => navigate(tab === 'dashboard' ? '/' : `/${tab}`),
     [navigate]
@@ -130,6 +138,7 @@ function DashboardApp() {
   const retryDelay = retryBaseDelay * Math.pow(2, retryCount); // Exponential backoff
 
   const { isModerator, isAdmin, isScorecardEditor, loading: moderatorLoading, error: moderatorError } = useModeratorStatus({ isConnected: connectionStatus === true });
+  const moduleRoles = useModuleRoles(session?.user.id);
   devLog('App render - moderator status:', { isModerator, moderatorLoading, moderatorError });
 
   // Warm the lazy-loaded tab chunks in the background once signed in, so
@@ -467,7 +476,7 @@ function DashboardApp() {
             // Shown for unknown URLs and for role-locked tabs the user can't
             // open — previously both rendered a blank page. Holds the loading
             // bar until roles are known so permitted users never see it flash.
-            const unavailable = moderatorLoading ? <TabFallback /> : (
+            const unavailable = moderatorLoading || moduleRoles.loading ? <TabFallback /> : (
               <PageUnavailable onBack={() => setActiveTab('dashboard')} />
             );
             switch (activeTab) {
@@ -535,6 +544,18 @@ function DashboardApp() {
               case 'scorecard-editor-admin':
                 return can({ isModerator, isAdmin }, 'scorecard-editor:grant') ? <ScorecardEditorAdminPanel /> : unavailable;
 
+              case 'module-roles':
+                return isAdmin ? <ModuleRolesAdminPanel /> : unavailable;
+
+              case 'audit-log':
+                return isAdmin ? <AuditLogAdminPanel /> : unavailable;
+
+              case 'indicators':
+                return <IndicatorsPage />;
+
+              case 'sawasawa':
+                return moduleRoles.has('sawasawa') ? <SawaSawaHome /> : unavailable;
+
               case 'laws':
                 return <LawsRepository />;
 
@@ -601,6 +622,8 @@ function DashboardApp() {
         isModerator={isModerator}
         isAdmin={isAdmin}
         isScorecardEditor={isScorecardEditor}
+        modules={moduleRoles.modules}
+        userId={session?.user.id}
         userProfile={userProfile}
         onSignInClick={() => {
           setAuthInitialMode('signIn');
