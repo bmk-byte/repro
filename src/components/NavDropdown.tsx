@@ -27,6 +27,10 @@ export default function NavDropdown({ label, icon: Icon, items, activeTab, onSel
   const [open, setOpen] = React.useState(false);
   const rootRef = React.useRef<HTMLDivElement>(null);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const menuRef = React.useRef<HTMLDivElement>(null);
+  // Menus near the right edge of the bar (Admin) would run off the screen
+  // when opened from the trigger's left edge; open them from the right instead.
+  const [alignRight, setAlignRight] = React.useState(false);
   const isSectionActive = items.some((item) => item.id === activeTab);
 
   React.useEffect(() => {
@@ -46,6 +50,15 @@ export default function NavDropdown({ label, icon: Icon, items, activeTab, onSel
       document.removeEventListener('mousedown', handleClick);
       document.removeEventListener('keydown', handleKeyDown);
     };
+  }, [open]);
+
+  React.useLayoutEffect(() => {
+    if (!open) {
+      setAlignRight(false);
+      return;
+    }
+    const menu = menuRef.current;
+    if (menu && menu.getBoundingClientRect().right > document.documentElement.clientWidth) setAlignRight(true);
   }, [open]);
 
   if (items.length === 0) return null;
@@ -72,7 +85,11 @@ export default function NavDropdown({ label, icon: Icon, items, activeTab, onSel
       </button>
 
       {open && (
-        <div role="menu" className="absolute left-0 mt-2 w-60 bg-white rounded-md shadow-raised border border-stone-100 py-1 z-50">
+        <div
+          ref={menuRef}
+          role="menu"
+          className={`absolute ${alignRight ? 'right-0' : 'left-0'} mt-2 w-60 max-w-[calc(100vw-2rem)] bg-white rounded-md shadow-raised border border-stone-100 py-1 z-50`}
+        >
           {items.map((item) => {
             const ItemIcon = item.icon;
             const isActive = activeTab === item.id;
