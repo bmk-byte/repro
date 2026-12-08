@@ -85,6 +85,11 @@ export async function importFieldKeyRing(env: (name: string) => string | undefin
   return { current, keys };
 }
 
+/** The version new values are written with. */
+export function currentVersion(key: FieldKey): string {
+  return asRing(key).current;
+}
+
 /** True if the stored value was written with an older key and should be re-encrypted. */
 export function isOldVersion(key: FieldKey, stored: string): boolean {
   return stored.split(':')[0] !== asRing(key).current;

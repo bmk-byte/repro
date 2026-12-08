@@ -573,5 +573,20 @@
       "ssc_training_attendance": "Présence en formation",
       "ssc_assessments": "Note d'évaluation"
     }
+  },
+  "keyRotation": {
+    "title": "Rotation de la clé des survivantes",
+    "intro": "Une fois une nouvelle SSC_FIELD_KEY définie (l'ancienne en SSC_FIELD_KEY_PREVIOUS), ceci réécrit avec la nouvelle clé chaque fiche de survivante encore chiffrée avec l'ancienne. Les noms ne quittent jamais le serveur : cette page n'affiche que des nombres. Relancez jusqu'à ce qu'il ne reste rien, puis retirez l'ancienne clé. Chaque exécution est inscrite au journal d'audit.",
+    "run": "Rechiffrer les anciennes fiches",
+    "stop": "Arrêter après ce lot",
+    "version": "Version de clé actuelle",
+    "rekeyed": "Rechiffrées",
+    "changed": "Ignorées (modifiées pendant l'opération ; relancez)",
+    "failed": "Illisibles (aucune clé pour leur version)",
+    "remaining": "Champs encore sur une ancienne clé",
+    "done": "Toutes les fiches utilisent la clé actuelle. Vous pouvez retirer SSC_FIELD_KEY_PREVIOUS et redéployer la fonction des survivant·es.",
+    "notDone_one": "{{count}} champ utilise encore une ancienne clé. Ne retirez pas encore l'ancienne clé.",
+    "notDone_other": "{{count}} champs utilisent encore une ancienne clé. Ne retirez pas encore l'ancienne clé.",
+    "error": "Le rechiffrement s'est arrêté sur une erreur. Rien n'est perdu : relancez, et consultez les journaux de la fonction des survivant·es si l'erreur persiste."
   }
 }

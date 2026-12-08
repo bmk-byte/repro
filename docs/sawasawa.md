@@ -46,7 +46,7 @@ Survivor names and contacts are the most sensitive data in the system. How they 
 - **Nothing is cached:** responses carry `Cache-Control: no-store`. The case form never saves the name or contact in its draft on the phone. The revealed details hide again after two minutes.
 - **No other code can reach this data.** `src/test/moduleIsolation.test.ts` fails if code outside the module names `ssc_private` or the function.
 - **Bulk reading is limited.** Each user may read 60 survivor records and create 30 per hour (`SURVIVOR_LIMITS` in `_shared/ssc/survivor.ts`); beyond that the function answers 429.
-- **The key can be rotated.** See [security/sawasawa-review.md](security/sawasawa-review.md#rotating-ssc_field_key).
+- **The key can be rotated.** After setting a new key, a platform admin opens `/sawasawa/key-rotation` and re-encrypts every record still on the old key; only then is the old key removed. See [security/sawasawa-review.md](security/sawasawa-review.md#rotating-ssc_field_key).
 
 ### One-time setup
 

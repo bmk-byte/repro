@@ -11,7 +11,7 @@ Survivor case data is the most sensitive data in the system. Wherever this revie
 | Area | State | Gaps (see [Open items](#open-items)) |
 |---|---|---|
 | Who can see what | Enforced in the database for all six roles; tested | None found |
-| Survivor identity | Encrypted outside the database's reach; two people per case can read it; every read logged | Key rotation can't yet re-encrypt old records in bulk |
+| Survivor identity | Encrypted outside the database's reach; two people per case can read it; every read logged | Rotation needs the previous key kept until the re-encryption run finishes |
 | Module isolation | Separate tables and policies; no cross-module reads except one aggregate report | None found |
 | File links | Sawa Sawa files: 60-second links issued after a permission check | RePropulse still stores 1-hour links (pre-existing) |
 | Rate limits | Survivor reads and creates, champion import | Case creation itself is not rate-limited |
@@ -68,8 +68,10 @@ Steps:
    npx --yes supabase@2 functions deploy ssc-survivor --project-ref zvaurxgtttrgyvjzoedc --use-api
    ```
    New survivors are now encrypted with v2. Existing ones are still readable with v1.
-3. **Re-encrypt existing records to v2.** *Not yet built* (see [Open items](#open-items)). Until it is, the old key must stay set, so a rotation limits future exposure but does not cut off the old key.
-4. **Remove the old key.** Only after step 3: unset `SSC_FIELD_KEY_PREVIOUS` and `SSC_FIELD_KEY_PREVIOUS_VERSION`, then redeploy. Any record still on v1 would then be unreadable; `src/test/sscSurvivor.test.ts` checks this.
+3. **Re-encrypt existing records to v2.** As a platform admin (RePropulse `admin`), open `/sawasawa/key-rotation` and press **Re-encrypt**. The page calls `ssc-survivor` with `{action: 'rekey'}` in batches of 200 until no record is left on the old key, and shows how many were rewritten, how many changed during the run, and how many could not be read. Before starting, the function checks as the caller that they are a platform admin (`ssc_authorise_rekey`). Only after that does it use the service role. Each batch is recorded in `core_audit_log` as entity `ssc_key_rotation`, with counts only. Each record is decrypted and re-encrypted inside the function, and no plaintext leaves it. Each record is replaced only if it is unchanged since it was read, so an edit made during the run is never overwritten. If the run stops, press the button again; it carries on from the records still on the old key.
+4. **Remove the old key.** Only after the page says every record is on the current key (and *could not be read* is 0): unset `SSC_FIELD_KEY_PREVIOUS` and `SSC_FIELD_KEY_PREVIOUS_VERSION`, then redeploy. Any record still on v1 would then be unreadable; `src/test/sscSurvivor.test.ts` checks this.
+
+**A bug was found and fixed while building step 3.** The Phase 2 migration allowed only ciphertexts starting with `v1:` in `ssc_private.survivors` (`survivors_name_enc_check`, `survivors_contact_enc_check`). After a rotation, every new survivor would therefore have been refused. Migration `20261209090300_ssc_survivor_rekey.sql` widens both checks to any `v<number>:` prefix, and `src/test/db/ssc/rekey.test.ts` checks this. **Do not rotate the key in production before that migration is applied.**
 
 **If the key is lost, survivor names and contacts cannot be recovered.** Keep two copies in the password manager, held by different people.
 
@@ -118,7 +120,7 @@ This maps the Act's main duties to what the system does. **It is not legal advic
 | Information to the data subject before collection (s. 13) | Not in the system: the SSC explains this in person | **Recommend a short script** for SSCs, kept in the dialogue guides |
 | Retention no longer than needed (s. 18) | Nothing is deleted automatically. The "retention" job tracks active champions, not records | **Decide a retention period** for closed cases and survivor identity. Deleting a `ssc_private.survivors` row would remove identity and keep the anonymous counts. Not built |
 | Processing or storing data outside Uganda (s. 19) | Data is hosted on Supabase (project `zvaurxgtttrgyvjzoedc`) | **Confirm the hosting region,** and that the Act's conditions for storage outside Uganda are met (adequate protection or consent) |
-| Security safeguards (s. 20) | Encryption of identity; RLS; append-only audit log; 60-second file links; rate limits; no survivor data in notifications, exports or offline storage | Re-encryption step of key rotation (see above) |
+| Security safeguards (s. 20) | Encryption of identity; RLS; append-only audit log; 60-second file links; rate limits; no survivor data in notifications, exports or offline storage | None beyond the open items below |
 | Data processors (s. 21) | Supabase, Vercel, Resend (email) and, if enabled, the SMS provider | **Check data processing agreements** with each. Only case numbers, never identity, go to Resend or SMS |
 | Breach notification to the Authority (s. 23) | The audit log records who viewed which survivor and when, so an investigation can scope a breach | **Write a breach procedure:** who decides, who notifies the Personal Data Protection Office, and in what time |
 | Data subject's right of access and correction (ss. 24, 29) | A handling SSC or supervisor can read a survivor's details | **No way yet to correct or delete** a survivor's name or contact. Recommend an audited function for supervisors |
@@ -131,7 +133,6 @@ These are not blocking for the pilot unless the data protection officer decides 
 1. **Consent field on the case form,** with guardian consent for under-18s (ss. 7, 8). Needs the programme's wording.
 2. **Retention period and deletion** for closed cases and survivor identity (s. 18). Needs a programme decision; deletion can then be a scheduled job.
 3. **Correcting and deleting survivor details** (ss. 24, 29): an audited `ssc-survivor` action for the organisation's supervisor.
-4. **Re-encrypting old records after a key rotation** (step 3 above): a one-off, service-role-only batch in `ssc-survivor` that rewrites v1 ciphertexts as v2.
-5. **Confirm the Supabase hosting region** and the processing agreements with Supabase, Vercel, Resend and any SMS provider (ss. 19, 21).
-6. **Breach procedure** (s. 23). This is a document, not code.
-7. **Server-side limit on case creation.** Today only survivor creation is limited (30 per hour), which in practice also limits cases.
+4. **Confirm the Supabase hosting region** and the processing agreements with Supabase, Vercel, Resend and any SMS provider (ss. 19, 21).
+5. **Breach procedure** (s. 23). This is a document, not code.
+6. **Server-side limit on case creation.** Today only survivor creation is limited (30 per hour), which in practice also limits cases.

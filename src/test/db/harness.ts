@@ -59,6 +59,7 @@ export const HARDENING_MIGRATIONS = [
   '20261209090000_core_sync_conflicts.sql',
   '20261209090100_reporting_views.sql',
   '20261209090200_ssc_rate_limit_keys.sql',
+  '20261209090300_ssc_survivor_rekey.sql',
 ];
 
 export async function createTestDb(

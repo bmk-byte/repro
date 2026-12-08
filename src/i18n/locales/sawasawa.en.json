@@ -573,5 +573,20 @@
       "ssc_training_attendance": "Training attendance",
       "ssc_assessments": "Assessment score"
     }
+  },
+  "keyRotation": {
+    "title": "Survivor key rotation",
+    "intro": "After a new SSC_FIELD_KEY has been set (with the old one as SSC_FIELD_KEY_PREVIOUS), this rewrites every survivor record still on the old key with the new one. Names never leave the server: this page only shows counts. Run it until nothing remains, then remove the old key. Every run is recorded in the audit log.",
+    "run": "Re-encrypt older records",
+    "stop": "Stop after this batch",
+    "version": "Current key version",
+    "rekeyed": "Re-encrypted",
+    "changed": "Skipped (changed while running; run again)",
+    "failed": "Could not be read (no key for their version)",
+    "remaining": "Fields still on an older key",
+    "done": "Every record is on the current key. You can now remove SSC_FIELD_KEY_PREVIOUS and redeploy the survivor function.",
+    "notDone_one": "{{count}} field is still on an older key. Do not remove the previous key yet.",
+    "notDone_other": "{{count}} fields are still on an older key. Do not remove the previous key yet.",
+    "error": "Re-encryption stopped with an error. Nothing was lost: run it again, and check the survivor function logs if it keeps failing."
   }
 }

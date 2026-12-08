@@ -35,6 +35,7 @@ const DashboardPage = lazyWithRetry(() => import('./pages/DashboardPage'));
 const ExportsPage = lazyWithRetry(() => import('./pages/ExportsPage'));
 const SettingsPage = lazyWithRetry(() => import('./pages/SettingsPage'));
 const SyncConflictsPage = lazyWithRetry(() => import('./pages/SyncConflictsPage'));
+const KeyRotationPage = lazyWithRetry(() => import('./pages/KeyRotationPage'));
 
 // The forms that work offline. Fetched once while online so the service
 // worker has them when the connection drops.
@@ -89,9 +90,12 @@ function ModuleNav() {
 function ModuleRoutes() {
   const { access } = useSsc();
   const guard = (allowed: boolean, el: React.ReactNode) => (allowed ? el : <Navigate to="/sawasawa" replace />);
+  // Platform admins may reach key rotation without a Sawa Sawa role.
+  const keyRotation = <Route path="/sawasawa/key-rotation" element={guard(access.isPlatformAdmin, <KeyRotationPage />)} />;
   if (!access.isMember) {
     return (
       <Routes>
+        {keyRotation}
         <Route path="*" element={<JoinPage />} />
       </Routes>
     );
@@ -118,6 +122,7 @@ function ModuleRoutes() {
       <Route path="/sawasawa/dashboard" element={<DashboardPage />} />
       <Route path="/sawasawa/exports" element={<ExportsPage />} />
       <Route path="/sawasawa/settings" element={guard(access.canManageSettings, <SettingsPage />)} />
+      {keyRotation}
       <Route path="/sawasawa/conflicts" element={guard(access.isCoordinator || access.supervisedOrgs.length > 0, <SyncConflictsPage />)} />
       <Route path="*" element={<Navigate to="/sawasawa" replace />} />
     </Routes>

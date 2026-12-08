@@ -117,6 +117,14 @@ export async function readSurvivor(caseId: string): Promise<{ pseudonym: string;
   return data as { pseudonym: string; name: string; contact: string | null };
 }
 
+/** One batch of survivor re-encryption after a key rotation. Platform admins only; counts only. */
+export interface RekeyResult { version: string; rekeyed: number; failed: number; changed: number; remaining: number }
+export async function rekeySurvivors(): Promise<RekeyResult> {
+  const { data, error } = await sb().functions.invoke('ssc-survivor', { body: { action: 'rekey' } });
+  if (error) throw new SscDataError('survivor_rekey_failed');
+  return data as RekeyResult;
+}
+
 // --- Engagement ---------------------------------------------------------------
 export const listSessions = async () =>
   unwrap<Session[]>(await sb().from('ssc_sessions').select('*').order('session_date', { ascending: false }).limit(300));

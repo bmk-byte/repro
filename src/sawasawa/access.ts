@@ -29,6 +29,8 @@ export interface SscAccess {
   canSeeIndicators: boolean;
   canManageSettings: boolean;
   canSeeActivityLog: boolean;
+  /** Platform admin (RePropulse admin role): may run survivor key rotation. */
+  isPlatformAdmin: boolean;
 }
 
 const unique = (xs: string[]) => [...new Set(xs)];
@@ -62,5 +64,6 @@ export function sscAccess(grants: ModuleRoleGrant[]): SscAccess {
     canSeeIndicators: mine.length > 0,
     canManageSettings: isCoordinator,
     canSeeActivityLog: isCoordinator || isMeOfficer,
+    isPlatformAdmin: grants.some((g) => g.module === 'repropulse' && g.role === 'admin'),
   };
 }

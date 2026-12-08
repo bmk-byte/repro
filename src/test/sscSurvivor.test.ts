@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
 import { decryptField, encryptField, importFieldKey, importFieldKeyRing, isOldVersion, FieldCryptoError } from '../../supabase/functions/_shared/ssc/fieldCrypto.ts';
-import { handleSurvivorRequest, SurvivorRequestError, type SurvivorPorts } from '../../supabase/functions/_shared/ssc/survivor.ts';
+import { handleSurvivorRequest, SurvivorRequestError, type RekeyPorts, type RekeyRow, type SurvivorPorts } from '../../supabase/functions/_shared/ssc/survivor.ts';
 
 const keyB64 = (fill: number) => Buffer.alloc(32, fill).toString('base64');
 
@@ -153,5 +153,83 @@ describe('survivor requests', () => {
     // Another user, and the other action, have their own allowance.
     await expect(handleSurvivorRequest(read, 'u2', key, ports)).resolves.toMatchObject({ name: 'Jane' });
     expect(ports.withinLimit).toHaveBeenCalledWith('create', 'u1');
+  });
+});
+
+describe('survivor re-encryption (key rotation)', () => {
+  const ring = (vars: Record<string, string>) => importFieldKeyRing((n) => vars[n]);
+  const v1Only = () => ring({ SSC_FIELD_KEY: keyB64(1) });
+  const rotating = () => ring({ SSC_FIELD_KEY: keyB64(2), SSC_FIELD_KEY_VERSION: 'v2', SSC_FIELD_KEY_PREVIOUS: keyB64(1), SSC_FIELD_KEY_PREVIOUS_VERSION: 'v1' });
+  const base: SurvivorPorts = {
+    authoriseCreate: vi.fn(), authoriseRead: vi.fn(), store: vi.fn(), load: vi.fn(),
+  };
+
+  /** An in-memory survivor store behind fake rekey ports. */
+  function fakeRekey(rows: RekeyRow[], opts: { allow?: boolean; changedBehind?: string[] } = {}) {
+    const db = new Map(rows.map((r) => [r.pseudonym_id, { ...r }]));
+    const recorded: unknown[][] = [];
+    const rekey: RekeyPorts = {
+      authorise: vi.fn(async () => { if (opts.allow === false) throw new SurvivorRequestError('Only platform admins', 403); }),
+      fetch: vi.fn(async (version, after, limit) => [...db.values()]
+        .filter((r) => (!after || r.pseudonym_id > after)
+          && (!r.name_enc.startsWith(`${version}:`) || (r.contact_enc !== null && !r.contact_enc.startsWith(`${version}:`))))
+        .sort((a, b) => a.pseudonym_id.localeCompare(b.pseudonym_id)).slice(0, limit).map((r) => ({ ...r }))),
+      swap: vi.fn(async (row, name_enc, contact_enc) => {
+        if (opts.changedBehind?.includes(row.pseudonym_id)) return false;
+        const cur = db.get(row.pseudonym_id)!;
+        if (cur.name_enc !== row.name_enc || cur.contact_enc !== row.contact_enc) return false;
+        db.set(row.pseudonym_id, { ...cur, name_enc, contact_enc });
+        return true;
+      }),
+      remaining: vi.fn(async (version) => [...db.values()].reduce((n, r) =>
+        n + (r.name_enc.startsWith(`${version}:`) ? 0 : 1) + (r.contact_enc && !r.contact_enc.startsWith(`${version}:`) ? 1 : 0), 0)),
+      record: vi.fn(async (...args) => { recorded.push(args); }),
+    };
+    return { db, rekey, recorded };
+  }
+
+  it('rewrites old-key fields under the current key, keeps them readable and returns no plaintext', async () => {
+    const old = await v1Only();
+    const rows: RekeyRow[] = [
+      { pseudonym_id: 'SV-A0000001', name_enc: await encryptField(old, 'Jane Akello', 'SV-A0000001'), contact_enc: await encryptField(old, '0772 000001', 'SV-A0000001') },
+      { pseudonym_id: 'SV-A0000002', name_enc: await encryptField(old, 'Grace Auma', 'SV-A0000002'), contact_enc: null },
+    ];
+    const key = await rotating();
+    const { db, rekey, recorded } = fakeRekey(rows);
+    const out = await handleSurvivorRequest({ action: 'rekey' }, 'admin', key, { ...base, rekey });
+    expect(out).toEqual({ version: 'v2', rekeyed: 2, failed: 0, changed: 0, remaining: 0 });
+    expect(JSON.stringify(out)).not.toMatch(/Jane|Grace|0772/);
+    expect(rekey.authorise).toHaveBeenCalledWith('v2');
+    expect(recorded).toEqual([['v2', 2, 0, 0]]);
+    const a = db.get('SV-A0000001')!;
+    expect(a.name_enc.startsWith('v2:')).toBe(true);
+    expect(a.contact_enc!.startsWith('v2:')).toBe(true);
+    expect(db.get('SV-A0000002')!.contact_enc).toBeNull();
+    // Readable with the new key alone, so the previous key can be retired.
+    const after = await ring({ SSC_FIELD_KEY: keyB64(2), SSC_FIELD_KEY_VERSION: 'v2' });
+    expect(await decryptField(after, a.name_enc, 'SV-A0000001')).toBe('Jane Akello');
+    expect(await decryptField(after, a.contact_enc!, 'SV-A0000001')).toBe('0772 000001');
+  });
+
+  it('counts unreadable and concurrently changed records without stopping', async () => {
+    const old = await v1Only();
+    const lost = await ring({ SSC_FIELD_KEY: keyB64(9), SSC_FIELD_KEY_VERSION: 'v7' });
+    const rows: RekeyRow[] = [
+      { pseudonym_id: 'SV-B0000001', name_enc: await encryptField(lost, 'X', 'SV-B0000001'), contact_enc: null },
+      { pseudonym_id: 'SV-B0000002', name_enc: await encryptField(old, 'Y', 'SV-B0000002'), contact_enc: null },
+      { pseudonym_id: 'SV-B0000003', name_enc: await encryptField(old, 'Z', 'SV-B0000003'), contact_enc: null },
+    ];
+    const { rekey } = fakeRekey(rows, { changedBehind: ['SV-B0000002'] });
+    const out = await handleSurvivorRequest({ action: 'rekey' }, 'admin', await rotating(), { ...base, rekey });
+    expect(out).toMatchObject({ rekeyed: 1, failed: 1, changed: 1, remaining: 2 });
+  });
+
+  it('refuses before touching any record when the caller may not rotate, or rotation is not offered', async () => {
+    const { rekey } = fakeRekey([{ pseudonym_id: 'SV-C0000001', name_enc: 'v1:a:b', contact_enc: null }], { allow: false });
+    await expect(handleSurvivorRequest({ action: 'rekey' }, 'u', await rotating(), { ...base, rekey }))
+      .rejects.toMatchObject({ status: 403 });
+    expect(rekey.fetch).not.toHaveBeenCalled();
+    expect(rekey.swap).not.toHaveBeenCalled();
+    await expect(handleSurvivorRequest({ action: 'rekey' }, 'u', await rotating(), base)).rejects.toMatchObject({ status: 400 });
   });
 });

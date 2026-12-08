@@ -25,6 +25,8 @@ Base: `feat/phase-2-sawasawa`. The stack below it is: `feat/phase-1-core-platfor
   - Survivor reads and creates are limited per user per hour.
   - Champion import is rate-limited.
   - `SSC_FIELD_KEY` can be rotated: a current key plus a previous key, kept only for reading older records.
+  - **Bulk re-encryption tool** (`/sawasawa/key-rotation`, platform admins only). After a rotation it rewrites every survivor record still on the old key, in audited batches, so the old key can then be retired.
+  - **Fix: survivor creation would have broken after a rotation.** Phase 2's database checks accepted only `v1:` ciphertexts. Migration 4 accepts any key version.
   - A written security review with a Data Protection and Privacy Act 2019 mapping: [docs/security/sawasawa-review.md](../security/sawasawa-review.md).
 - **Test fix.** One Phase 2 indicator test (SSC-O2-5) failed after 12:00 UTC, because it compared a time-of-day value with a whole number. The indicator was right; the test now checks the correct range.
 
@@ -47,18 +49,20 @@ Base: `feat/phase-2-sawasawa`. The stack below it is: `feat/phase-1-core-platfor
 | 2 | `20261209090100_reporting_views.sql` | Four `reporting_*` aggregate views (no client may select them), plus `reporting_module_activity()` and `reporting_allowed_modules()` | No. Reads `cases` (approved only), `scorecard_submissions` (published only) and Sawa Sawa tables |
 | 3 | `20261209090200_ssc_rate_limit_keys.sql` | Adds `ssc-champion-import:<user>` to `check_rate_limit`'s allow-list | **Replaces an existing live function** (`check_rate_limit`). The body is copied unchanged from `20261120120000`, plus one key. A test checks every existing key still works and other keys are still refused |
 
+| 4 | `20261209090300_ssc_survivor_rekey.sql` | Widens the two CHECK constraints on `ssc_private.survivors` from `v1:` only to any `v<number>:`. Adds `ssc_authorise_rekey` and `ssc_record_rekey` (callable by platform admins, audited), plus `ssc_rekey_fetch`, `ssc_rekey_survivor` and `ssc_survivor_key_versions` (service role only) | Replaces two constraints with **looser** ones: every existing row still passes, which a test checks. No data is changed. Records are rewritten only when an admin runs the tool, and then only their ciphertext |
+
 Every migration is additive; no table, column or route is dropped or renamed. Each file's header lists its rollback.
 
 ## Deploy order
 
 1. **Apply the earlier PRs first:** everything listed in each earlier PR's description.
-2. **Apply migrations 1 to 3** above, in order.
+2. **Apply migrations 1 to 4** above, in order.
 3. **Redeploy two functions:**
    ```
    npx --yes supabase@2 functions deploy ssc-survivor --project-ref zvaurxgtttrgyvjzoedc --use-api
    npx --yes supabase@2 functions deploy scheduler --no-verify-jwt --project-ref zvaurxgtttrgyvjzoedc --use-api
    ```
-   `ssc-survivor` gains the rate limit and key-ring support. With only `SSC_FIELD_KEY` set, it behaves exactly as before. `scheduler` gains the SMS adapter, which stays off.
+   `ssc-survivor` gains the rate limit, key-ring support and the `rekey` action. The `rekey` action needs migration 4, so apply it first. With only `SSC_FIELD_KEY` set, it behaves exactly as before. `scheduler` gains the SMS adapter, which stays off.
 4. **Deploy the front end** (Vercel, as usual).
 5. **Nothing else is required.** SMS and key rotation are opt-in later: see [docs/scheduler.md → SMS](../scheduler.md#sms) and [the security review](../security/sawasawa-review.md#rotating-ssc_field_key).
 
@@ -70,7 +74,7 @@ Every migration is additive; no table, column or route is dropped or renamed. Ea
 
 ## Tests
 
-- **Full suite:** 369 pass (40 files). That is 43 more than Phase 2.
+- **Full suite:** 376 pass (41 files). That is 50 more than Phase 2.
 - **Type errors:** 38, the existing count.
 - **Lint:** no new problems on changed lines.
 - **Production build:** passes.
@@ -81,7 +85,8 @@ Every migration is additive; no table, column or route is dropped or renamed. Ea
 | `src/test/sscOffline.test.ts` (9) | Cases, survivor fields and name lists are refused by the queue. Entries go oldest first, per user. Network failure: kept and retried with growing pauses. Refusal: kept and marked. Conflicts flagged, and a failed flag never resends. The last-writer-wins conflict rule |
 | `src/test/sms.test.ts` (14) | Phone number normalisation; message length cap. SMS stays off unless configured, and a half-set configuration is refused. The Africa's Talking request and its error handling. Through `notify()`: skipped while off, sent once per dedupe key, skipped for users with no number |
 | `src/test/sscI18n.test.ts` (5) | French has exactly English's keys. Every language file uses only known keys, with the same placeholders and nothing empty. Every key used by a Sawa Sawa screen exists |
-| `src/test/sscSurvivor.test.ts` (+3) | Rate limit stops a caller before any check or decryption. Key rotation: old records readable, new ones on the new key; muddled configuration refused |
+| `src/test/sscSurvivor.test.ts` (+6) | Rate limit stops a caller before any check or decryption. Key rotation: old records readable, new ones on the new key; muddled configuration refused. Re-encryption: old-key fields rewritten and readable with the new key alone; no plaintext in the response; unreadable and concurrently changed records counted, not fatal; refused before any record is read when the caller isn't allowed |
+| `src/test/db/ssc/rekey.test.ts` (4) | Any key version accepted, other values still refused. Only platform admins can start or record a run, and both are audited. Fetch, swap and version counts are service role only (admins included are refused). A swap succeeds only if the record is unchanged since it was read, and never adds or removes a contact |
 | `src/test/db/ssc/indicators.test.ts` | SSC-O2-5 no longer depends on the time of day |
 
 ## Manual test steps (after deploy, on the Vercel preview)
@@ -106,6 +111,10 @@ Every migration is additive; no table, column or route is dropped or renamed. Ea
    3. Check Admin → Audit log for a `view` of `reporting_monthly_activity`.
 9. **Survivor rate limit.** Not practical by hand (60 reads per hour). It is covered by the tests. Optionally check the function logs show no `RATE_LIMITER_FAIL_OPEN`.
 10. **Champion import.** As coordinator, import the pilot CSV. It still works.
+11. **Key rotation page.**
+    1. As a non-admin (for example a coordinator), open `/sawasawa/key-rotation`. You are redirected away.
+    2. As admin, open it and press **Re-encrypt** *without* rotating the key. It finishes at once: 0 rewritten, 0 remaining. Admin → Audit log shows `ssc_key_rotation` entries with counts only.
+    3. A full rotation (new key, run, then retire the old key) is optional on the preview and should follow the security review's steps.
 
 ## Brief vs. code: conflicts and the choice made
 
@@ -113,7 +122,7 @@ Every migration is additive; no table, column or route is dropped or renamed. Ea
 - **Conflict flags.** Insert-only forms can't overwrite each other, so their only real conflict is a duplicate. They are flagged as "possible duplicate" (same organisation, date and district). Last-writer-wins with an "overwritten" flag applies to attendance and scores, the forms that edit a shared value.
 - **Encryption of the offline queue** was not added. The key would have to live in the same browser profile, so it would protect little. The queue instead refuses identifying fields. This is documented in the security review.
 - **SMS provider:** none chosen yet. Africa's Talking is implemented as the first adapter because it is common in Uganda; it stays off until the programme decides.
-- **Key rotation:** the key ring (current plus previous) is built. Bulk re-encryption of old records, needed before an old key can be retired, is not. It is listed as an open item rather than rushed.
+- **Key rotation:** the key ring (current plus previous) and the bulk re-encryption tool are both built. The tool runs inside `ssc-survivor`, so plaintext never leaves the function. It is started from a page by a platform admin, not by a script holding the service key, so every run has a named, audited person behind it.
 - **Cross-module report access:** the brief says only "role-checked". Choice: admins see everything; others see only modules they belong to. For Sawa Sawa that means only the roles that already see cross-organisation totals. Small case counts are hidden for everyone.
 - **Language picker:** files for new languages are picked up automatically, but the app-wide language menu still lists English and French only. Adding a language to it is an app-wide change, left until a translation exists.
 
@@ -126,6 +135,5 @@ Every migration is additive; no table, column or route is dropped or renamed. Ea
 5. **Hosting region** of the Supabase project, and the processing agreements with Supabase, Vercel, Resend and any SMS provider (ss. 19, 21).
 6. **Reporting currency** if Sawa Sawa runs outside Uganda (today UGX).
 7. **Should the cross-module report** be opened to more than admins (for example programme leads with roles in several modules)? The database already allows it; only the menu item is admin-only.
-8. **Bulk re-encryption tool** for key rotation: build now, or only when a rotation is needed?
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

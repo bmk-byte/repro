@@ -75,6 +75,35 @@ Deno.serve(async (req) => {
       const rows = (data ?? []) as { name_enc: string; contact_enc: string | null }[];
       return rows[0] ?? null;
     },
+    rekey: {
+      async authorise(version) {
+        const { error } = await asCaller.rpc('ssc_authorise_rekey', { p_version: version });
+        if (error) throw new SurvivorRequestError(error.code === '42501' ? 'Not allowed' : 'Request failed', error.code === '42501' ? 403 : 400);
+      },
+      async fetch(version, after, limit) {
+        const { data, error } = await service.rpc('ssc_rekey_fetch', { p_current_version: version, p_after: after, p_limit: limit });
+        if (error) throw new Error(`rekey fetch failed: ${error.code}`);
+        return (data ?? []) as { pseudonym_id: string; name_enc: string; contact_enc: string | null }[];
+      },
+      async swap(row, nameEnc, contactEnc) {
+        const { data, error } = await service.rpc('ssc_rekey_survivor', {
+          p_pseudonym: row.pseudonym_id, p_old_name_enc: row.name_enc, p_old_contact_enc: row.contact_enc,
+          p_new_name_enc: nameEnc, p_new_contact_enc: contactEnc,
+        });
+        if (error) throw new Error(`rekey swap failed: ${error.code}`);
+        return data === true;
+      },
+      async remaining(version) {
+        const { data, error } = await service.rpc('ssc_survivor_key_versions');
+        if (error) throw new Error(`rekey count failed: ${error.code}`);
+        return ((data ?? []) as { version: string; fields: number }[])
+          .filter((r) => r.version !== version).reduce((n, r) => n + Number(r.fields), 0);
+      },
+      async record(version, rekeyed, failed, remaining) {
+        const { error } = await asCaller.rpc('ssc_record_rekey', { p_version: version, p_rekeyed: rekeyed, p_failed: failed, p_remaining: remaining });
+        if (error) throw new Error(`rekey record failed: ${error.code}`);
+      },
+    },
     // Like the sign-in limits, this fails open if the limiter itself is
     // down (and reports that); an explicit "over the limit" always blocks.
     async withinLimit(action, callerId) {

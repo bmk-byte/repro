@@ -2,6 +2,7 @@
 //
 //   { action: 'create', organisationId, name, contact? }  -> { pseudonym }
 //   { action: 'read', caseId }                              -> { pseudonym, name, contact }
+//   { action: 'rekey' }                                     -> { version, rekeyed, failed, changed, remaining }
 //
 // The order matters and is the point of this module:
 //   create: ask the database, AS THE CALLER, for a pseudonym (it checks the
@@ -16,9 +17,14 @@
 // The service role is never used before the caller's own check has passed.
 // Before either, the caller's hourly allowance is checked (withinLimit), so
 // one account cannot be used to pull survivor details in bulk.
+//   rekey:  after a key rotation, rewrites records still on an older key
+//           with the current one. AS THE CALLER first (platform admins only,
+//           audited), then service role, a bounded batch per call. Names
+//           stay inside the function: the answer holds counts only. Each
+//           record is swapped only if unchanged since it was read.
 // Tested by src/test/sscSurvivor.test.ts.
 
-import { decryptField, encryptField, type FieldKey } from './fieldCrypto.ts';
+import { currentVersion, decryptField, encryptField, FieldCryptoError, isOldVersion, type FieldKey } from './fieldCrypto.ts';
 
 export interface SurvivorPorts {
   /** As the caller: ssc_authorise_survivor_create. Throws AccessDenied if refused. */
@@ -31,6 +37,60 @@ export interface SurvivorPorts {
   load(pseudonym: string): Promise<{ name_enc: string; contact_enc: string | null } | null>;
   /** False once the caller has used up this hour's allowance for the action. */
   withinLimit?(action: 'create' | 'read', callerId: string): Promise<boolean>;
+  /** Key rotation; absent where the function does not offer it. */
+  rekey?: RekeyPorts;
+}
+
+export interface RekeyRow { pseudonym_id: string; name_enc: string; contact_enc: string | null }
+
+export interface RekeyPorts {
+  /** As the caller: ssc_authorise_rekey. Throws if refused. */
+  authorise(version: string): Promise<void>;
+  /** Service role: ssc_rekey_fetch. */
+  fetch(version: string, after: string | null, limit: number): Promise<RekeyRow[]>;
+  /** Service role: ssc_rekey_survivor; false if the record changed meanwhile. */
+  swap(row: RekeyRow, nameEnc: string, contactEnc: string | null): Promise<boolean>;
+  /** Service role: fields not yet on `version`. */
+  remaining(version: string): Promise<number>;
+  /** As the caller: ssc_record_rekey. */
+  record(version: string, rekeyed: number, failed: number, remaining: number): Promise<void>;
+}
+
+/** Records re-encrypted per call, so one call stays well inside the function's time limit. */
+export const REKEY_BATCH = 200;
+const REKEY_PAGE = 50;
+
+async function rekeyBatch(key: FieldKey, ports: RekeyPorts) {
+  const version = currentVersion(key);
+  await ports.authorise(version);
+  let after: string | null = null;
+  let rekeyed = 0;
+  let failed = 0;
+  let changed = 0;
+  let seen = 0;
+  while (seen < REKEY_BATCH) {
+    const rows = await ports.fetch(version, after, Math.min(REKEY_PAGE, REKEY_BATCH - seen));
+    if (rows.length === 0) break;
+    for (const row of rows) {
+      after = row.pseudonym_id;
+      seen++;
+      try {
+        const reencrypt = async (stored: string) =>
+          isOldVersion(key, stored) ? encryptField(key, await decryptField(key, stored, row.pseudonym_id), row.pseudonym_id) : stored;
+        const nameEnc = await reencrypt(row.name_enc);
+        const contactEnc = row.contact_enc === null ? null : await reencrypt(row.contact_enc);
+        if (await ports.swap(row, nameEnc, contactEnc)) rekeyed++;
+        else changed++;
+      } catch (err) {
+        // No key for its version, or damaged: left as it is and counted.
+        if (err instanceof FieldCryptoError) failed++;
+        else throw err;
+      }
+    }
+  }
+  const remaining = await ports.remaining(version);
+  await ports.record(version, rekeyed, failed, remaining);
+  return { version, rekeyed, failed, changed, remaining };
 }
 
 /** Hourly allowance per user. Far above field use; low enough to stop bulk reads. */
@@ -60,7 +120,7 @@ export async function handleSurvivorRequest(
   callerId: string,
   key: FieldKey,
   ports: SurvivorPorts
-): Promise<Record<string, string | null>> {
+): Promise<Record<string, string | number | null>> {
   if (!body || typeof body !== 'object') throw new SurvivorRequestError('Invalid request', 400);
   const b = body as Record<string, unknown>;
   if ((b.action === 'create' || b.action === 'read') && ports.withinLimit
@@ -92,6 +152,11 @@ export async function handleSurvivorRequest(
       name: await decryptField(key, row.name_enc, pseudonym),
       contact: row.contact_enc ? await decryptField(key, row.contact_enc, pseudonym) : null,
     };
+  }
+
+  if (b.action === 'rekey') {
+    if (!ports.rekey) throw new SurvivorRequestError('Unknown action', 400);
+    return rekeyBatch(key, ports.rekey);
   }
 
   throw new SurvivorRequestError('Unknown action', 400);
