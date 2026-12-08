@@ -1,0 +1,13 @@
+{
+  "name": "Sawa Sawa Champions",
+  "short_name": "Sawa Sawa",
+  "description": "Record cases, sessions and meetings as a Sawa Sawa Champion.",
+  "start_url": "/sawasawa",
+  "scope": "/sawasawa",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#9C1D20",
+  "icons": [
+    { "src": "/sawasawa-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

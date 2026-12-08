@@ -13,7 +13,7 @@ export interface ModuleRoleGrant {
 export const MODULES: ModuleKey[] = ['repropulse', 'scorecard', 'sawasawa'];
 
 /** Roles that only apply within one organisation (see core_module_role_catalog). */
-const ORGANISATION_SCOPED = new Set(['repropulse:partner_moderator']);
+const ORGANISATION_SCOPED = new Set(['repropulse:partner_moderator', 'sawasawa:ssc', 'sawasawa:partner_supervisor']);
 
 /**
  * Whether the grants include one of `roles` in `module` (any role if `roles`

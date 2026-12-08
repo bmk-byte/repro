@@ -9,7 +9,7 @@ export interface IndicatorDefinition {
   code: string;
   module: string;
   name: string;
-  type: 'count' | 'percentage' | 'ratio' | 'average';
+  type: 'count' | 'percentage' | 'ratio' | 'average' | 'sum';
   frequency: 'monthly' | 'quarterly' | 'annual' | 'per_cycle';
   unit: string | null;
   source_key: string;
@@ -48,6 +48,8 @@ export interface SourceResult {
   series: Cell[];
   /** One cell per category of filters.disaggregateBy, if requested. */
   breakdown: Cell[];
+  /** Set by a source when it hid its own total (small denominator). */
+  suppressed?: boolean;
 }
 
 export interface SourceContext<Ports> {
@@ -118,6 +120,10 @@ export function checkScope(filters: IndicatorFilters, scope: Scope): void {
   }
 }
 
+function anySuppressed(r: SourceResult): boolean {
+  return r.suppressed === true || [...r.series, ...r.breakdown].some((c) => c.suppressed === true);
+}
+
 function suppressCell(cell: Cell): Cell {
   if (cell.value !== null && cell.value > 0 && cell.value < SUPPRESSION_THRESHOLD) {
     return { ...cell, value: null, suppressed: true };
@@ -132,7 +138,10 @@ function suppressCell(cell: Cell): Cell {
  * small denominator.
  */
 export function suppressSmallCounts(def: IndicatorDefinition, result: SourceResult): SourceResult & { suppressed: boolean } {
-  if (def.type !== 'count') return { ...result, suppressed: false };
+  if (def.type !== 'count') {
+    // Percentages and averages hide themselves (see percentRows/averageRows).
+    return { ...result, suppressed: anySuppressed(result) };
+  }
   const series = result.series.map(suppressCell);
   const breakdown = result.breakdown.map(suppressCell);
   const total = suppressCell({ key: 'total', label: 'total', value: result.value });
@@ -166,7 +175,7 @@ export async function computeIndicator<Ports>(
   const source = Object.prototype.hasOwnProperty.call(registry, def.source_key) ? registry[def.source_key] : undefined;
   if (!source) throw new Error(`No source function registered for ${def.source_key}`);
   const raw = await source({ filters, scope, ports });
-  const shaped = scope.aggregateOnly ? suppressSmallCounts(def, raw) : { ...raw, suppressed: false };
+  const shaped = scope.aggregateOnly ? suppressSmallCounts(def, raw) : { ...raw, suppressed: anySuppressed(raw) };
   return {
     code: def.code,
     name: def.name,
@@ -216,5 +225,118 @@ export function countRows<Row>(
     value: rows.length,
     series: months.map((mo) => ({ key: mo, label: mo, value: perMonth.get(mo) ?? 0 })),
     breakdown: [...perCategory.values()].sort((a, b) => (b.value ?? 0) - (a.value ?? 0)),
+  };
+}
+
+export interface Category {
+  key: string;
+  label: string;
+}
+
+/** Smallest denominator a percentage or average may rest on for aggregate-only roles. */
+export const MIN_DENOMINATOR = SUPPRESSION_THRESHOLD;
+
+function bucketed<Row>(
+  rows: Row[],
+  filters: IndicatorFilters,
+  dateOf: (r: Row) => string,
+  categoriesOf?: (r: Row) => Category[]
+) {
+  const months = monthsBetween(filters.from, filters.to);
+  const perMonth = new Map<string, Row[]>(months.map((mo) => [mo, []]));
+  const perCategory = new Map<string, { label: string; rows: Row[] }>();
+  for (const row of rows) {
+    perMonth.get(dateOf(row).slice(0, 7))?.push(row);
+    for (const cat of categoriesOf?.(row) ?? []) {
+      const entry = perCategory.get(cat.key) ?? { label: cat.label, rows: [] };
+      entry.rows.push(row);
+      perCategory.set(cat.key, entry);
+    }
+  }
+  return { months, perMonth, perCategory };
+}
+
+/**
+ * Counts rows per month and per category. weightOf adds a number per row
+ * (e.g. a headcount); distinctKeyOf counts each key once (e.g. survivors).
+ * A row may fall in several categories (e.g. a meeting with two actor types).
+ */
+export function tallyRows<Row>(
+  rows: Row[],
+  filters: IndicatorFilters,
+  opts: {
+    dateOf: (r: Row) => string;
+    weightOf?: (r: Row) => number;
+    distinctKeyOf?: (r: Row) => string;
+    categoriesOf?: (r: Row) => Category[];
+  }
+): SourceResult {
+  const measure = (subset: Row[]) =>
+    opts.distinctKeyOf
+      ? new Set(subset.map(opts.distinctKeyOf)).size
+      : subset.reduce((sum, r) => sum + (opts.weightOf ? opts.weightOf(r) : 1), 0);
+  const { months, perMonth, perCategory } = bucketed(rows, filters, opts.dateOf, opts.categoriesOf);
+  return {
+    value: measure(rows),
+    series: months.map((mo) => ({ key: mo, label: mo, value: measure(perMonth.get(mo) ?? []) })),
+    breakdown: [...perCategory.entries()]
+      .map(([key, e]) => ({ key, label: e.label, value: measure(e.rows) }))
+      .sort((a, b) => (b.value ?? 0) - (a.value ?? 0)),
+  };
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+function ratioCell(key: string, label: string, n: number, value: number, minDenominator: number): Cell {
+  if (n === 0) return { key, label, value: null };
+  if (n < minDenominator) return { key, label, value: null, suppressed: true };
+  return { key, label, value: round1(value) };
+}
+
+/** Share of rows (in %) for which hit() holds. Hidden below minDenominator rows. */
+export function percentRows<Row>(
+  rows: Row[],
+  filters: IndicatorFilters,
+  opts: {
+    dateOf: (r: Row) => string;
+    hit: (r: Row) => boolean;
+    categoriesOf?: (r: Row) => Category[];
+    minDenominator: number;
+  }
+): SourceResult {
+  const cell = (key: string, label: string, subset: Row[]) =>
+    ratioCell(key, label, subset.length, subset.length ? (100 * subset.filter(opts.hit).length) / subset.length : 0, opts.minDenominator);
+  const { months, perMonth, perCategory } = bucketed(rows, filters, opts.dateOf, opts.categoriesOf);
+  const total = cell('total', 'total', rows);
+  return {
+    value: total.value,
+    series: months.map((mo) => cell(mo, mo, perMonth.get(mo) ?? [])),
+    breakdown: [...perCategory.entries()].map(([key, e]) => cell(key, e.label, e.rows)),
+    suppressed: total.suppressed === true,
+  };
+}
+
+/** Mean of valueOf over rows where it is a number. Hidden below minDenominator values. */
+export function averageRows<Row>(
+  rows: Row[],
+  filters: IndicatorFilters,
+  opts: {
+    dateOf: (r: Row) => string;
+    valueOf: (r: Row) => number | null;
+    categoriesOf?: (r: Row) => Category[];
+    minDenominator: number;
+  }
+): SourceResult {
+  const valued = rows.filter((r) => typeof opts.valueOf(r) === 'number');
+  const cell = (key: string, label: string, subset: Row[]) =>
+    ratioCell(key, label, subset.length,
+      subset.length ? subset.reduce((s, r) => s + (opts.valueOf(r) as number), 0) / subset.length : 0, opts.minDenominator);
+  const { months, perMonth, perCategory } = bucketed(valued, filters, opts.dateOf, opts.categoriesOf);
+  const total = cell('total', 'total', valued);
+  return {
+    value: total.value,
+    suppressed: total.suppressed === true,
+    series: months.map((mo) => cell(mo, mo, perMonth.get(mo) ?? [])),
+    breakdown: [...perCategory.entries()].map(([key, e]) => cell(key, e.label, e.rows)),
   };
 }

@@ -35,5 +35,9 @@ export default defineConfig({
     // ever reaching the Deno-specific code. Run them with
     // `deno test supabase/functions/_shared/` instead.
     exclude: [...configDefaults.exclude, 'supabase/**'],
+    // Each database test (src/test/db) runs its own in-memory Postgres
+    // (PGlite). Too many at once run the machine out of memory and the
+    // worker dies, so cap the parallel workers.
+    poolOptions: { forks: { minForks: 1, maxForks: 4 } },
   },
 });

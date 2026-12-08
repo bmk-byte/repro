@@ -7,6 +7,8 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { runJob, secretsMatch, type Job } from '../_shared/scheduler.ts';
+import { createSupabaseNotifyPorts, notify } from '../_shared/notify.ts';
+import { runRapidResponse, runRetention, type RapidResponseAlert } from '../_shared/ssc/jobs.ts';
 
 const SCHEDULER_SECRET = Deno.env.get('SCHEDULER_SECRET');
 
@@ -16,11 +18,46 @@ const admin = createClient(
   { auth: { persistSession: false } }
 );
 
-// The job registry. Modules add their jobs here (Sawa Sawa adds the 48-hour
-// case clock and the retention check in Phase 2).
+const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY');
+const EMAIL_FROM = Deno.env.get('EMAIL_FROM') ?? 'onboarding@resend.dev';
+
+async function sendEmail(to: string, subject: string, html: string) {
+  if (!RESEND_API_KEY) throw new Error('RESEND_API_KEY is not configured');
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${RESEND_API_KEY}` },
+    body: JSON.stringify({ from: EMAIL_FROM, to, subject, html }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`Resend returned ${res.status}`);
+}
+const notifyPorts = createSupabaseNotifyPorts(admin, sendEmail);
+
+// The job registry. Modules add their jobs here.
 const JOBS: Record<string, Job> = {
   // Proves the schedule, secret and run log work end to end.
   heartbeat: async ({ now }) => ({ at: now.toISOString() }),
+
+  // Sawa Sawa: the 48-hour case clock. Every 15 minutes.
+  'ssc-rapid-response': ({ now }) =>
+    runRapidResponse({
+      async scan(at) {
+        const { data, error } = await admin.rpc('ssc_rapid_response_scan', { p_now: at.toISOString() });
+        if (error) throw new Error(error.message);
+        return (data ?? []) as RapidResponseAlert[];
+      },
+      notify: (req) => notify(notifyPorts, req),
+    }, now),
+
+  // Sawa Sawa: who counts as an active SSC. Nightly.
+  'ssc-retention': ({ now }) =>
+    runRetention({
+      async recalculate(at) {
+        const { data, error } = await admin.rpc('ssc_recalculate_retention', { p_now: at.toISOString() });
+        if (error) throw new Error(error.message);
+        return ((data ?? []) as { active_count: number; inactive_count: number }[])[0] ?? { active_count: 0, inactive_count: 0 };
+      },
+    }, now),
 };
 
 const json = (body: unknown, status = 200) =>

@@ -3,9 +3,10 @@
 // returns totals only. Ports are interfaces so each source can be tested with
 // fixtures (src/test/indicators.test.ts).
 //
-// Modules add their sources here. Sawa Sawa's 16 indicators arrive in Phase 2.
+// Modules add their sources here.
 
 import { countRows, type SourceFn } from './engine.ts';
+import { SAWASAWA_SOURCES, type SawasawaPorts } from './sawasawa.ts';
 
 export interface ApprovedCaseRow {
   created_at: string;
@@ -23,9 +24,11 @@ export interface RepropulsePorts {
 
 export interface IndicatorPorts {
   repropulse: RepropulsePorts;
+  sawasawa: SawasawaPorts;
 }
 
 export const REGISTRY: Record<string, SourceFn<IndicatorPorts>> = {
+  ...SAWASAWA_SOURCES,
   'repropulse.approved_cases': async ({ filters, ports }) => {
     const rows = await ports.repropulse.approvedCases({
       from: filters.from,

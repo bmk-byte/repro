@@ -15,14 +15,14 @@ import {
   type Scope,
 } from '../_shared/indicators/engine.ts';
 import { REGISTRY, type IndicatorPorts } from '../_shared/indicators/registry.ts';
+import { resolveSawasawaScope, type RoleGrant, type SscRow } from '../_shared/indicators/sawasawa.ts';
 
-// Roles that see programme-wide row-level data in each module. Everyone else
-// (e.g. RePropulse members, Sawa Sawa viewers) gets totals with small
-// counts hidden.
+// Roles that see exact totals in each module. Everyone else (e.g.
+// RePropulse members) gets totals with small counts hidden. Sawa Sawa has
+// its own rules: resolveSawasawaScope.
 const FULL_ACCESS_ROLES: Record<string, string[]> = {
   repropulse: ['moderator', 'partner_moderator', 'admin'],
   scorecard: ['editor'],
-  sawasawa: [],
 };
 
 Deno.serve(async (req) => {
@@ -61,18 +61,38 @@ Deno.serve(async (req) => {
   if (defError) return json({ error: 'Could not load the indicator' }, 500);
   if (!def) return json({ error: 'Indicator not found' }, 404);
 
-  const fullRoles = FULL_ACCESS_ROLES[def.module] ?? [];
-  const { data: reach, error: scopeError } = await db.rpc('core_module_scope', {
-    p_module: def.module,
-    p_roles: fullRoles,
-  });
-  if (scopeError) return json({ error: 'Could not check your access' }, 500);
-  const r = reach as { all: boolean; organisation_ids: string[] };
-  const scope: Scope = {
-    organisationIds: r.all ? 'all' : r.organisation_ids,
-    // Anyone without a full-access role sees totals with small counts hidden.
-    aggregateOnly: !r.all && r.organisation_ids.length === 0,
-  };
+  let scope: Scope;
+  if (def.module === 'sawasawa') {
+    const { data: grants, error: grantsError } = await db
+      .from('core_user_module_roles')
+      .select('role, organisation_id')
+      .eq('user_id', user.id)
+      .eq('module', 'sawasawa')
+      .is('revoked_at', null);
+    if (grantsError) return json({ error: 'Could not check your access' }, 500);
+    const resolved = resolveSawasawaScope((grants ?? []) as RoleGrant[]);
+    if (!resolved) return json({ error: 'Indicator not found' }, 404);
+    scope = resolved;
+  } else {
+    const { data: reach, error: scopeError } = await db.rpc('core_module_scope', {
+      p_module: def.module,
+      p_roles: FULL_ACCESS_ROLES[def.module] ?? [],
+    });
+    if (scopeError) return json({ error: 'Could not check your access' }, 500);
+    const r = reach as { all: boolean; organisation_ids: string[] };
+    scope = {
+      organisationIds: r.all ? 'all' : r.organisation_ids,
+      // Anyone without a full-access role sees totals with small counts hidden.
+      aggregateOnly: !r.all && r.organisation_ids.length === 0,
+    };
+  }
+
+  // Sawa Sawa rows are read with the service role, but only for the
+  // organisations in `scope` (the source functions pass them on), and only
+  // ever as totals in the response.
+  const service = def.module === 'sawasawa'
+    ? createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
+    : null;
 
   const ports: IndicatorPorts = {
     repropulse: {
@@ -92,6 +112,16 @@ Deno.serve(async (req) => {
           country_id: r.country_id,
           country_name: r.countries?.name ?? null,
         }));
+      },
+    },
+    sawasawa: {
+      async rows(source, { from, to, organisationIds }) {
+        if (!service) throw new Error('Sawa Sawa rows requested for another module');
+        const { data, error } = await service.rpc('ssc_indicator_rows', {
+          p_source: source, p_from: from, p_to: to, p_orgs: organisationIds,
+        });
+        if (error) throw new Error(error.message);
+        return (data ?? []) as SscRow[];
       },
     },
   };

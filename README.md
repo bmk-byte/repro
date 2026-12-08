@@ -4,7 +4,7 @@ A platform run by Afya na Haki's LIRA Programme for tracking, analysing and coll
 
 - **RePropulse**: cases, judgments, laws, resources, moderation, rapid response and analytics.
 - **Maputo Protocol Scorecard**: country assessments and public analysis (`/scorecard`, `/scorecard/analysis`).
-- **Sawa Sawa Champions**: a community paralegal programme module. In development; see `docs/architecture-audit.md`.
+- **Sawa Sawa Champions**: a community paralegal programme module (`/sawasawa`). See `docs/sawasawa.md`.
 
 Live site: https://www.repropulse.com
 
@@ -51,6 +51,7 @@ Every change is a SQL migration in `supabase/migrations/`. Never edit production
 | `docs/schema-layout.md` | How the three modules' data is laid out and kept apart |
 | `docs/core-platform.md` | Shared capabilities: module roles, audit log, files, notifications, indicators |
 | `docs/scheduler.md` | Scheduled jobs and their one-time setup |
+| `docs/sawasawa.md` | Sawa Sawa Champions: roles, survivor data, 48-hour clock, indicators, setup |
 | `docs/SYSTEM_EVOLUTION.md` | History of architecture and security decisions |
 | `docs/DATABASE_GOVERNANCE.md` | How migrations are written, reviewed and applied |
 | `docs/TESTING_STRATEGY.md` | Test layers: Vitest, database tests on PGlite, Deno, pgTAP |

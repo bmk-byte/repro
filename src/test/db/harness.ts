@@ -43,6 +43,16 @@ export const CORE_MIGRATIONS = [
   '20261207100500_core_indicators.sql',
 ];
 
+/** Phase 2: Sawa Sawa Champions, applied after CORE_MIGRATIONS. */
+export const SSC_MIGRATIONS = [
+  ...CORE_MIGRATIONS,
+  '20261208090000_ssc_roles_and_settings.sql',
+  '20261208090100_ssc_registry_and_training.sql',
+  '20261208090200_ssc_cases.sql',
+  '20261208090300_ssc_engagement_sustainability_workplan.sql',
+  '20261208090400_ssc_indicators.sql',
+];
+
 export async function createTestDb(
   migrations: string[] = [],
   options: { beforeMigrations?: (t: TestDb) => Promise<void> } = {}

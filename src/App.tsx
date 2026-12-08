@@ -46,7 +46,8 @@ const TermsOfUsePage = lazyWithRetry(() => import('./components/legal/TermsOfUse
 const ModuleRolesAdminPanel = lazyWithRetry(() => import('./core/access/ModuleRolesAdminPanel'));
 const AuditLogAdminPanel = lazyWithRetry(() => import('./core/audit/AuditLogAdminPanel'));
 const IndicatorsPage = lazyWithRetry(() => import('./core/indicators/IndicatorsPage'));
-const SawaSawaHome = lazyWithRetry(() => import('./sawasawa/SawaSawaHome'));
+const SawaSawaApp = lazyWithRetry(() => import('./sawasawa/SawaSawaApp'));
+const VerifyCertificatePage = lazyWithRetry(() => import('./sawasawa/VerifyCertificatePage'));
 const PrivacyPolicyPage = lazyWithRetry(() => import('./components/legal/PrivacyPolicyPage'));
 
 interface Profile {
@@ -111,6 +112,9 @@ function DashboardApp() {
   // module has its own URL space without breaking any existing link.
   const tabPath = location.pathname.replace(/^\/repropulse(?=\/|$)/, '').replace(/\/+$/, '') || '/';
   const activeTab = tabPath === '/' ? 'dashboard' : tabPath.slice(1);
+  // Sawa Sawa Champions routes its own sub-pages (/sawasawa/cases, ...), so
+  // every /sawasawa/* URL is one tab here.
+  const tabKey = activeTab === 'sawasawa' || activeTab.startsWith('sawasawa/') ? 'sawasawa' : activeTab;
   const setActiveTab = React.useCallback(
     (tab: string) => navigate(tab === 'dashboard' ? '/' : `/${tab}`),
     [navigate]
@@ -464,13 +468,13 @@ function DashboardApp() {
     return (
       <AnimatePresence mode="wait">
         <motion.div
-          key={activeTab}
+          key={tabKey}
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -20 }}
           transition={{ duration: 0.5 }}
         >
-          <ErrorBoundary variant="section" name={`tab:${activeTab}`} resetKey={activeTab}>
+          <ErrorBoundary variant="section" name={`tab:${tabKey}`} resetKey={tabKey}>
           <Suspense fallback={<TabFallback />}>
           {(() => {
             // Shown for unknown URLs and for role-locked tabs the user can't
@@ -479,7 +483,7 @@ function DashboardApp() {
             const unavailable = moderatorLoading || moduleRoles.loading ? <TabFallback /> : (
               <PageUnavailable onBack={() => setActiveTab('dashboard')} />
             );
-            switch (activeTab) {
+            switch (tabKey) {
               case 'dashboard':
                 return <DashboardLayout
                   stats={dashboardStats}
@@ -554,7 +558,12 @@ function DashboardApp() {
                 return <IndicatorsPage />;
 
               case 'sawasawa':
-                return moduleRoles.has('sawasawa') ? <SawaSawaHome /> : unavailable;
+                // Every signed-in user may open it: people without a Sawa Sawa
+                // role only see the join request page, and the database
+                // decides what each role can read.
+                return moduleRoles.loading ? <TabFallback /> : (
+                  <SawaSawaApp userId={session.user.id} grants={moduleRoles.grants} />
+                );
 
               case 'laws':
                 return <LawsRepository />;
@@ -742,6 +751,16 @@ export default function App() {
               <ErrorBoundary variant="section" name="ScorecardCountryDetailPage">
                 <Suspense fallback={<TabFallback />}>
                 <ScorecardCountryDetailPage />
+              </Suspense>
+              </ErrorBoundary>
+            }
+          />
+          <Route
+            path="/sawasawa/verify/:code"
+            element={
+              <ErrorBoundary variant="section" name="VerifyCertificatePage">
+                <Suspense fallback={<TabFallback />}>
+                <VerifyCertificatePage />
               </Suspense>
               </ErrorBoundary>
             }

@@ -6,7 +6,15 @@ Jobs run in the Edge Function `scheduler`. pg_cron calls it through pg_net every
 pg_cron ──(pg_net POST, x-scheduler-secret)──▶ Edge Function `scheduler` ──▶ job ──▶ core_scheduler_runs
 ```
 
-Phase 1 ships only the `heartbeat` job, which proves the setup works. Sawa Sawa adds its jobs in Phase 2: the 48-hour case clock every 15 minutes, and the nightly retention check. **No cron schedule is created until then.**
+Jobs:
+
+| Job | Schedule | What it does |
+|---|---|---|
+| `heartbeat` | none (run by hand) | Proves the setup works |
+| `ssc-rapid-response` | every 15 minutes | The Sawa Sawa 48-hour case clock: 24h, 36h and 48h alerts |
+| `ssc-retention` | nightly | Works out which Sawa Sawa champions are active |
+
+**No migration creates a cron schedule.** Schedules read secrets from Vault, so you create them by hand after the setup below; the SQL for the Sawa Sawa jobs is in [sawasawa.md](sawasawa.md#scheduling-the-jobs). Emails from jobs need the `RESEND_API_KEY` function secret (the same one `send-email` uses) and optionally `EMAIL_FROM`; without it, email deliveries are recorded as failed and in-app notifications still go out.
 
 ## One-time setup (you do this, once)
 
@@ -38,7 +46,7 @@ Phase 1 ships only the `heartbeat` job, which proves the setup works. Sawa Sawa 
    select job, status, details from core_scheduler_runs order by started_at desc limit 1;
    ```
 
-## How a schedule will look (Phase 2)
+## How a schedule looks
 
 ```sql
 select cron.schedule('ssc-rapid-response', '*/15 * * * *', $$

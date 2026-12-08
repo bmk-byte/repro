@@ -44,6 +44,7 @@ function ports(rows = FIXTURE) {
         return rows.filter((r) => (!args.countryId || r.country_id === args.countryId));
       },
     },
+    sawasawa: { rows: async () => [] },
   };
   return { p, calls };
 }
