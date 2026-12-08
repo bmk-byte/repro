@@ -76,6 +76,24 @@ See also [schema-layout.md](schema-layout.md) and [scheduler.md](scheduler.md).
 2. Add the source function to `REGISTRY`.
 3. Add a fixture test in `src/test/indicators.test.ts`.
 
+## Cross-module reporting
+
+**Admin → Cross-module report** shows monthly counts per module, country and district (`20261209090100_reporting_views.sql`). It covers approved RePropulse cases, published scorecards, and Sawa Sawa cases identified, dialogue sessions and participants. It has a CSV download.
+
+- **Counts only.** The views `reporting_repropulse_monthly`, `reporting_scorecard_monthly` and `reporting_sawasawa_monthly`, stacked in `reporting_monthly_activity`, return no rows, names or free text.
+- **One way in.** No client role can select from the views. `reporting_module_activity(from, to, modules)` is the only reader. Each call is written to the audit log as a `view`, with the period and the modules.
+- **Each caller sees only modules they belong to.** Admins see all. RePropulse and the Scorecard are shown to anyone with a role in them, since those records are published. Sawa Sawa is shown only to coordinators, M&E officers, programme officers and viewers not limited to one organisation.
+- **Small numbers are hidden.** A Sawa Sawa case count of 1 to 4 is returned empty, as `suppressed`, for everyone.
+- **Adding a module** means adding a `reporting_<module>_monthly` view with the same columns, adding it to the union, and deciding its rule in `reporting_allowed_modules()`.
+
+## Offline sync conflicts
+
+`core_sync_conflicts` records entries sent from a phone's offline queue that overwrote a newer value or look like duplicates. The queue itself lives in the module; see [sawasawa.md](sawasawa.md#offline-entry).
+
+- **Writing.** `core_flag_sync_conflict()` is the only way to add a row; the caller needs a role in that module and organisation.
+- **Resolving.** `core_resolve_sync_conflict()`.
+- **Who can read.** The author, admins, and the module's reviewers: in Sawa Sawa, coordinators and the organisation's partner supervisors.
+
 ## Tests
 
 - `npm test` runs everything, including the database tests on PGlite, real Postgres in memory (see [TESTING_STRATEGY.md](TESTING_STRATEGY.md)).

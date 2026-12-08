@@ -200,3 +200,33 @@ $$;
 CREATE TRIGGER protect_privileged_profile_columns_trigger
   BEFORE UPDATE ON public.profiles
   FOR EACH ROW EXECUTE FUNCTION public.protect_privileged_profile_columns();
+
+-- cases (created outside the migrations; only the columns reporting reads:
+-- see src/lib/data/cases.ts) ------------------------------------------------
+CREATE TABLE public.cases (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text,
+  country_id uuid REFERENCES public.countries(id),
+  moderation_status text DEFAULT 'pending',
+  created_at timestamptz DEFAULT now()
+);
+ALTER TABLE public.cases ENABLE ROW LEVEL SECURITY;
+
+-- scorecard_submissions (20261001075948, columns reporting reads) -------------
+CREATE TABLE public.scorecard_submissions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  country_id uuid REFERENCES public.countries(id) ON DELETE CASCADE,
+  version integer DEFAULT 1,
+  status text DEFAULT 'draft' CHECK (status IN ('draft', 'submitted', 'published')),
+  created_at timestamptz DEFAULT now(),
+  submitted_at timestamptz
+);
+ALTER TABLE public.scorecard_submissions ENABLE ROW LEVEL SECURITY;
+
+-- rate_limits (20260903071500) -------------------------------------------------
+CREATE TABLE public.rate_limits (
+  key text PRIMARY KEY,
+  count int NOT NULL DEFAULT 0,
+  window_start timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.rate_limits ENABLE ROW LEVEL SECURITY;

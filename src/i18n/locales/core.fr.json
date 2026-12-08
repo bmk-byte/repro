@@ -8,7 +8,8 @@
   "nav": {
     "moduleRoles": "Rôles par module",
     "auditLog": "Journal d'audit",
-    "indicators": "Indicateurs"
+    "indicators": "Indicateurs",
+    "crossModuleReport": "Rapport inter-modules"
   },
   "roles": {
     "title": "Rôles par module",
@@ -111,5 +112,33 @@
   "sawasawa": {
     "title": "Champions Sawa Sawa",
     "comingSoon": "Ce module est en cours de mise en place. Votre accès est prêt ; les écrans arrivent dans la prochaine version."
+  },
+  "reporting": {
+    "title": "Rapport inter-modules",
+    "intro": "Décomptes mensuels par module, pays et district : cas RePropulse approuvés, fiches d'évaluation publiées, et pour Sawa Sawa les cas, séances de dialogue et participants. Des chiffres uniquement. Vous ne voyez que les modules où vous avez un rôle, et les nombres de cas Sawa Sawa de 1 à 4 sont masqués pour qu'aucune survivante ne puisse être identifiée. Chaque consultation est inscrite au journal d'audit.",
+    "from": "Du",
+    "to": "Au",
+    "run": "Afficher",
+    "csv": "Télécharger le CSV",
+    "retry": "Réessayer",
+    "month": "Mois",
+    "module": "Module",
+    "measure": "Mesure",
+    "country": "Pays",
+    "district": "District",
+    "value": "Nombre",
+    "suppressed": "<5",
+    "suppressedHelp": "Entre 1 et 4 : masqué pour protéger les survivantes.",
+    "empty": "Rien d'enregistré sur cette période.",
+    "badPeriod": "Choisissez une période d'au plus cinq ans, le début avant la fin.",
+    "notAllowed": "Aucun de vos rôles ne donne accès à ce rapport.",
+    "loadFailed": "Le rapport n'a pas pu être chargé.",
+    "metrics": {
+      "cases_approved": "Cas approuvés",
+      "scorecards_published": "Fiches publiées",
+      "cases_identified": "Cas identifiés",
+      "sessions_held": "Séances de dialogue",
+      "session_participants": "Participants aux séances"
+    }
   }
 }

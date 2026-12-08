@@ -5,7 +5,10 @@ import { Button, Card, Input, Select } from '../../../components/ui';
 import { toast } from '../../../lib/toast';
 import { reportError } from '../../../lib/errorReporting';
 import { useSsc } from '../../SscContext';
-import { createSurvey, listProviders } from '../../data/api';
+import { cachedList } from '../../offline/cached';
+import { useSync } from '../../offline/SyncContext';
+import type { SurveyPayload } from '../../offline/senders';
+import { listProviders } from '../../data/api';
 import { AGE_BANDS, SEXES } from '../../data/types';
 import { Loadable, PageHeader, errorText, today, useLoad } from '../../ui';
 
@@ -17,7 +20,8 @@ import { Loadable, PageHeader, errorText, today, useLoad } from '../../ui';
 export default function SurveyForm() {
   const { t } = useTranslation('sawasawa');
   const navigate = useNavigate();
-  const { access, champion, districts, orgName } = useSsc();
+  const { userId, access, champion, districts, orgName } = useSsc();
+  const { save } = useSync();
   const blank = {
     organisationId: champion?.organisation_id ?? access.fieldOrgs[0] ?? '', date: today(), districtId: champion?.district_id ?? '',
     sex: '', ageBand: '', canExplain: false,
@@ -26,7 +30,7 @@ export default function SurveyForm() {
   const [named, setNamed] = React.useState<Record<string, boolean>>({});
   const [other, setOther] = React.useState<{ name: string; correct: boolean }[]>([]);
   const [saving, setSaving] = React.useState(false);
-  const providers = useLoad(listProviders, []);
+  const providers = useLoad(() => cachedList(userId, 'providers', listProviders), [userId]);
 
   const services = [
     ...Object.entries(named).filter(([, v]) => v).map(([provider_id]) => ({ provider_id, name: null, correct: true })),
@@ -38,11 +42,15 @@ export default function SurveyForm() {
     e.preventDefault();
     setSaving(true);
     try {
-      await createSurvey({
-        organisation_id: form.organisationId, survey_date: form.date, district_id: form.districtId || null,
-        respondent_sex: form.sex, respondent_age_band: form.ageBand, services, can_explain_access: form.canExplain,
-      });
-      toast.success(t('engagement.surveySaved'));
+      const id = crypto.randomUUID();
+      const payload: SurveyPayload = {
+        survey: {
+          id, organisation_id: form.organisationId, survey_date: form.date, district_id: form.districtId || null,
+          respondent_sex: form.sex, respondent_age_band: form.ageBand, services, can_explain_access: form.canExplain,
+        },
+      };
+      const outcome = await save('survey', payload as unknown as Record<string, unknown>, id);
+      toast.success(outcome === 'queued' ? t('offline.savedOnPhone') : t('engagement.surveySaved'));
       // Ready for the next respondent: keep place and date, clear the answers.
       setNamed({});
       setOther([]);

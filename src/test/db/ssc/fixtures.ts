@@ -41,8 +41,8 @@ export async function grant(t: TestDb, userId: string, role: string, organisatio
   );
 }
 
-export async function createSscWorld(): Promise<SscWorld> {
-  const t = await createTestDb(SSC_MIGRATIONS);
+export async function createSscWorld(migrations: string[] = SSC_MIGRATIONS): Promise<SscWorld> {
+  const t = await createTestDb(migrations);
   for (const u of Object.values(USERS)) await seedUser(t, u);
 
   const [{ a }] = await t.asOwner<{ a: string }>(`SELECT core_find_organisation('Afya na Haki') AS a`);

@@ -11,6 +11,7 @@ import { LoadingState } from '../components/ui';
 import { lazyWithRetry } from '../lib/chunkRecovery';
 import { SscProvider, useSsc } from './SscContext';
 import { registerSawasawaPwa } from './pwa';
+import { SyncProvider, SyncStatusBar } from './offline/SyncContext';
 import './i18n';
 
 const HomePage = lazyWithRetry(() => import('./pages/HomePage'));
@@ -33,6 +34,17 @@ const JoinPage = lazyWithRetry(() => import('./pages/JoinPage'));
 const DashboardPage = lazyWithRetry(() => import('./pages/DashboardPage'));
 const ExportsPage = lazyWithRetry(() => import('./pages/ExportsPage'));
 const SettingsPage = lazyWithRetry(() => import('./pages/SettingsPage'));
+const SyncConflictsPage = lazyWithRetry(() => import('./pages/SyncConflictsPage'));
+
+// The forms that work offline. Fetched once while online so the service
+// worker has them when the connection drops.
+const OFFLINE_FORMS = [
+  () => import('./pages/engagement/EngagementPage'),
+  () => import('./pages/engagement/SessionForm'),
+  () => import('./pages/engagement/MeetingForm'),
+  () => import('./pages/engagement/SurveyForm'),
+  () => import('./pages/training/CycleDetail'),
+];
 
 function ModuleNav() {
   const { t } = useTranslation('sawasawa');
@@ -51,6 +63,7 @@ function ModuleNav() {
     { to: '/sawasawa/providers', label: t('nav.providers'), show: access.canSeeCases },
     { to: '/sawasawa/registrations', label: t('nav.registrations'), show: access.canReviewRegistrations },
     { to: '/sawasawa/settings', label: t('nav.settings'), show: access.canManageSettings },
+    { to: '/sawasawa/conflicts', label: t('nav.conflicts'), show: access.isCoordinator || access.supervisedOrgs.length > 0 },
   ];
   return (
     <nav aria-label={t('nav.label')} className="mb-5 -mx-4 px-4 overflow-x-auto">
@@ -105,6 +118,7 @@ function ModuleRoutes() {
       <Route path="/sawasawa/dashboard" element={<DashboardPage />} />
       <Route path="/sawasawa/exports" element={<ExportsPage />} />
       <Route path="/sawasawa/settings" element={guard(access.canManageSettings, <SettingsPage />)} />
+      <Route path="/sawasawa/conflicts" element={guard(access.isCoordinator || access.supervisedOrgs.length > 0, <SyncConflictsPage />)} />
       <Route path="*" element={<Navigate to="/sawasawa" replace />} />
     </Routes>
   );
@@ -112,16 +126,25 @@ function ModuleRoutes() {
 
 export default function SawaSawaApp({ userId, grants }: { userId: string; grants: ModuleRoleGrant[] }) {
   const { t } = useTranslation('sawasawa');
+  const member = grants.some((g) => g.module === 'sawasawa');
   React.useEffect(() => registerSawasawaPwa(), []);
+  React.useEffect(() => {
+    if (!member || !navigator.onLine) return;
+    const timer = window.setTimeout(() => OFFLINE_FORMS.forEach((load) => void load().catch(() => {})), 3000);
+    return () => window.clearTimeout(timer);
+  }, [member]);
   return (
     <SscProvider userId={userId} grants={grants}>
-      <div className="max-w-6xl mx-auto px-4">
-        <h1 className="text-2xl font-semibold text-stone-900 mb-3">{t('title')}</h1>
-        {grants.some((g) => g.module === 'sawasawa') && <ModuleNav />}
-        <Suspense fallback={<LoadingState />}>
-          <ModuleRoutes />
-        </Suspense>
-      </div>
+      <SyncProvider userId={userId}>
+        <div className="max-w-6xl mx-auto px-4">
+          <h1 className="text-2xl font-semibold text-stone-900 mb-3">{t('title')}</h1>
+          {member && <ModuleNav />}
+          {member && <SyncStatusBar userId={userId} />}
+          <Suspense fallback={<LoadingState />}>
+            <ModuleRoutes />
+          </Suspense>
+        </div>
+      </SyncProvider>
     </SscProvider>
   );
 }

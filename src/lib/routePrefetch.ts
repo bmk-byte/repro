@@ -32,6 +32,7 @@ const ROUTE_LOADERS: Record<string, () => Promise<unknown>> = {
   settings: () => import('../components/SettingsPage'),
   'module-roles': () => import('../core/access/ModuleRolesAdminPanel'),
   'audit-log': () => import('../core/audit/AuditLogAdminPanel'),
+  'cross-module-report': () => import('../core/reporting/CrossModuleReportPanel'),
   indicators: () => import('../core/indicators/IndicatorsPage'),
 };
 

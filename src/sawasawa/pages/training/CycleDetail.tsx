@@ -6,9 +6,10 @@ import { Badge, Button, Modal, Select, Textarea } from '../../../components/ui';
 import { toast } from '../../../lib/toast';
 import { reportError } from '../../../lib/errorReporting';
 import { useSsc } from '../../SscContext';
+import { useSync } from '../../offline/SyncContext';
 import {
   cycleApplications, cycleAssessments, cycleAttendance, cycleCertifications, cycleParticipants, enrol, evaluateCertification,
-  getCycle, listChampions, logExport, overrideCertification, saveCycle, setApplicationStatus, setAttendance, setScore,
+  getCycle, listChampions, logExport, overrideCertification, saveCycle, setApplicationStatus,
 } from '../../data/api';
 import { cycleDays, meetsCertificationRule } from '../../data/logic';
 import { CYCLE_STATUSES, type Certification } from '../../data/types';
@@ -34,6 +35,27 @@ export default function CycleDetail() {
   const [enrolId, setEnrolId] = React.useState('');
   const [override, setOverride] = React.useState<{ cert: Certification; status: string; reason: string } | null>(null);
 
+  // Attendance and scores can be recorded with no connection (offline/queue.ts):
+  // what was entered here is shown until the page reloads from the server.
+  const { save } = useSync();
+  const [localPresent, setLocalPresent] = React.useState<Map<string, boolean>>(new Map());
+  const [localScores, setLocalScores] = React.useState<Map<string, number>>(new Map());
+  const record = async (kind: 'attendance' | 'score', key: string, payload: Record<string, unknown>, undo: () => void) => {
+    try {
+      const outcome = await save(kind, payload);
+      if (outcome === 'queued') toast.success(t('offline.savedOnPhone'));
+      else {
+        if (kind === 'attendance') setLocalPresent((m) => { const n = new Map(m); n.delete(key); return n; });
+        else setLocalScores((m) => { const n = new Map(m); n.delete(key); return n; });
+        state.reload();
+      }
+    } catch (err) {
+      undo();
+      reportError(err, { context: 'sawasawa:cycle' });
+      toast.error(errorText(err, t('common.saveFailed')));
+    }
+  };
+
   const run = async (fn: () => Promise<unknown>, ok?: string) => {
     setBusy(true);
     try {
@@ -56,8 +78,12 @@ export default function CycleDetail() {
         const canManage = access.isCoordinator || (access.isProgrammeOfficer && cycle.type === 'advanced_leadership');
         const days = cycleDays(cycle.start_date, cycle.end_date);
         const champions = new Map(d.champions.map((c) => [c.id, c]));
-        const present = new Set(d.attendance.filter((a) => a.present).map((a) => `${a.participant_id}|${a.day}`));
-        const scores = new Map(d.scores.map((s) => [s.participant_id, Number(s.score)]));
+        const serverPresent = new Set(d.attendance.filter((a) => a.present).map((a) => `${a.participant_id}|${a.day}`));
+        const serverRecorded = new Set(d.attendance.map((a) => `${a.participant_id}|${a.day}`));
+        const present = new Set([...serverPresent, ...[...localPresent].filter(([, v]) => v).map(([k]) => k)]);
+        for (const [k, v] of localPresent) if (!v) present.delete(k);
+        const serverScores = new Map(d.scores.map((s) => [s.participant_id, Number(s.score)]));
+        const scores = new Map([...serverScores, ...localScores]);
         const certs = new Map(d.certs.map((c) => [c.participant_id, c]));
         const enrolled = new Set(d.participants.map((p) => p.champion_id));
 
@@ -122,12 +148,31 @@ export default function CycleDetail() {
                     ch?.full_name ?? '—',
                     ...days.map((day) => (
                       <input key={day} type="checkbox" aria-label={`${ch?.full_name} ${day}`} disabled={!canManage || busy}
-                        checked={present.has(`${p.id}|${day}`)} onChange={(e) => run(() => setAttendance(p.id, day, e.target.checked))} />
+                        checked={present.has(`${p.id}|${day}`)} onChange={(e) => {
+                          const key = `${p.id}|${day}`;
+                          const value = e.target.checked;
+                          const before = localPresent.get(key);
+                          setLocalPresent((m) => new Map(m).set(key, value));
+                          void record('attendance', key, {
+                            participantId: p.id, day, present: value,
+                            seen: serverRecorded.has(key) ? serverPresent.has(key) : null,
+                            organisationId: ch?.organisation_id ?? null,
+                          }, () => setLocalPresent((m) => { const n = new Map(m); if (before === undefined) n.delete(key); else n.set(key, before); return n; }));
+                        }} />
                     )),
                     canManage ? (
                       <input key="s" type="number" min={0} max={100} className="w-16 rounded border border-stone-300 px-2 py-1" defaultValue={score ?? ''}
                         aria-label={t('training.score')}
-                        onBlur={(e) => e.target.value !== '' && Number(e.target.value) !== score && run(() => setScore(p.id, Number(e.target.value)))} />
+                        onBlur={(e) => {
+                          if (e.target.value === '' || Number(e.target.value) === score) return;
+                          const value = Number(e.target.value);
+                          const before = localScores.get(p.id);
+                          setLocalScores((m) => new Map(m).set(p.id, value));
+                          void record('score', p.id, {
+                            participantId: p.id, score: value, seen: serverScores.get(p.id) ?? null,
+                            organisationId: ch?.organisation_id ?? null,
+                          }, () => setLocalScores((m) => { const n = new Map(m); if (before === undefined) n.delete(p.id); else n.set(p.id, before); return n; }));
+                        }} />
                     ) : (score ?? '—'),
                     meetsCertificationRule(attended, days.length, score, Number(cycle.pass_mark)) ? '✓' : '—',
                     cert ? (

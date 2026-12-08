@@ -6,7 +6,7 @@ import { Badge, Button, Card, Modal } from '../../components/ui';
 import { toast } from '../../lib/toast';
 import { reportError } from '../../lib/errorReporting';
 import { useSsc } from '../SscContext';
-import { createCohort, insertChampions, listChampions, listCohorts } from '../data/api';
+import { championImportAllowed, createCohort, insertChampions, listChampions, listCohorts } from '../data/api';
 import { validateChampionRows, type ChampionImportRow, type ImportIssue } from '../data/logic';
 import { Loadable, PageHeader, Table, errorText, formatDate, useLoad } from '../ui';
 
@@ -15,7 +15,7 @@ const TEMPLATE = 'full_name,email,phone,sex,organisation,district,cohort\n';
 /** Champion registry, with the CSV import for the pilot champions (brief §2.2). */
 export default function ChampionsPage() {
   const { t, i18n } = useTranslation('sawasawa');
-  const { access, organisations, districts, orgName, districtName } = useSsc();
+  const { userId, access, organisations, districts, orgName, districtName } = useSsc();
   const state = useLoad(async () => {
     const [champions, cohorts] = await Promise.all([listChampions(), listCohorts()]);
     return { champions, cohorts };
@@ -53,6 +53,10 @@ export default function ChampionsPage() {
     if (!preview) return;
     setImporting(true);
     try {
+      if (!(await championImportAllowed(userId))) {
+        toast.error(t('champions.tooManyImports'));
+        return;
+      }
       const cohortIds = new Map(existingCohorts.map((c) => [norm(c.name), c.id]));
       for (const name of new Set(preview.rows.map((r) => r.cohort).filter(Boolean) as string[])) {
         if (!cohortIds.has(norm(name)) && access.isCoordinator) cohortIds.set(norm(name), (await createCohort(name)).id);

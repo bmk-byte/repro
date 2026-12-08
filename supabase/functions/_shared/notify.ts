@@ -21,6 +21,7 @@
 // (src/test/notify.test.ts).
 
 import { renderEmail, validateEmailContent } from './emailTemplate.ts';
+import { normaliseMsisdn, smsText, type SmsProvider } from './sms.ts';
 
 export type Channel = 'in_app' | 'email' | 'sms';
 
@@ -53,8 +54,11 @@ export interface NotifyPorts {
   }): Promise<void>;
   getEmail(userId: string): Promise<string | null>;
   sendEmail(to: string, subject: string, html: string): Promise<void>;
-  /** No SMS provider has been chosen yet; until then SMS is recorded as skipped. */
-  sendSms?(userId: string, text: string): Promise<void>;
+  /**
+   * Absent while SMS is off (no provider configured): SMS is then recorded
+   * as skipped. Returns 'skipped' when the user has no usable phone number.
+   */
+  sendSms?(userId: string, text: string): Promise<void | 'skipped'>;
 }
 
 export interface NotifyResult {
@@ -125,8 +129,8 @@ async function deliver(
     return 'sent';
   }
   if (!ports.sendSms) return 'skipped';
-  await ports.sendSms(userId, req.body ? `${req.title}: ${req.body}` : req.title);
-  return 'sent';
+  const outcome = await ports.sendSms(userId, req.body ? `${req.title}: ${req.body}` : req.title);
+  return outcome === 'skipped' ? 'skipped' : 'sent';
 }
 
 /** The parts of a supabase-js client notify needs (kept structural so this file has no imports from npm). */
@@ -135,10 +139,14 @@ interface MinimalClient {
   rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { message: string } | null }>;
 }
 
-/** Ports backed by a service-role client. Only for use inside Edge Functions. */
+/**
+ * Ports backed by a service-role client. Only for use inside Edge Functions.
+ * Pass an SMS provider (see sms.ts) to turn the 'sms' channel on.
+ */
 export function createSupabaseNotifyPorts(
   admin: MinimalClient,
-  sendEmail: (to: string, subject: string, html: string) => Promise<void>
+  sendEmail: (to: string, subject: string, html: string) => Promise<void>,
+  sms: SmsProvider | null = null
 ): NotifyPorts {
   const check = (error: { message: string } | null) => {
     if (error) throw new Error(error.message);
@@ -170,5 +178,14 @@ export function createSupabaseNotifyPorts(
       return (data as { email?: string } | null)?.email ?? null;
     },
     sendEmail,
+    sendSms: sms
+      ? async (userId, text) => {
+          const { data, error } = await admin.from('profiles').select('phone_number').eq('id', userId).maybeSingle();
+          check(error);
+          const to = normaliseMsisdn((data as { phone_number?: string | null } | null)?.phone_number);
+          if (!to) return 'skipped';
+          await sms.send(to, smsText(text));
+        }
+      : undefined,
   };
 }

@@ -8,6 +8,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { runJob, secretsMatch, type Job } from '../_shared/scheduler.ts';
 import { createSupabaseNotifyPorts, notify } from '../_shared/notify.ts';
+import { createSmsProvider, type SmsProvider } from '../_shared/sms.ts';
 import { runRapidResponse, runRetention, type RapidResponseAlert } from '../_shared/ssc/jobs.ts';
 
 const SCHEDULER_SECRET = Deno.env.get('SCHEDULER_SECRET');
@@ -31,7 +32,16 @@ async function sendEmail(to: string, subject: string, html: string) {
   });
   if (!res.ok) throw new Error(`Resend returned ${res.status}`);
 }
-const notifyPorts = createSupabaseNotifyPorts(admin, sendEmail);
+// SMS stays off unless SMS_PROVIDER is set (see _shared/sms.ts). A half-set
+// configuration turns SMS off and says so in the logs; email and in-app
+// notifications carry on.
+let sms: SmsProvider | null = null;
+try {
+  sms = createSmsProvider((name) => Deno.env.get(name), fetch);
+} catch (err) {
+  console.error('scheduler: SMS disabled:', err instanceof Error ? err.message : err);
+}
+const notifyPorts = createSupabaseNotifyPorts(admin, sendEmail, sms);
 
 // The job registry. Modules add their jobs here.
 const JOBS: Record<string, Job> = {

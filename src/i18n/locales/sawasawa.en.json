@@ -14,7 +14,8 @@
     "registrations": "Registrations",
     "dashboard": "Dashboard",
     "exports": "Exports",
-    "settings": "Settings"
+    "settings": "Settings",
+    "conflicts": "Offline entries"
   },
   "common": {
     "age": "Age band",
@@ -364,7 +365,8 @@
     "importN": "Import {{n}} champions",
     "imported": "{{n}} champions imported",
     "importFailed": "Import failed. Nothing was saved.",
-    "linkNote": "The account links when someone signs up with this email."
+    "linkNote": "The account links when someone signs up with this email.",
+    "tooManyImports": "Too many imports in the last hour. Try again later."
   },
   "providers": {
     "title": "Service providers",
@@ -522,5 +524,54 @@
     "baseline": "Baseline",
     "category": "Category",
     "audited": "Every export is recorded in the audit log."
+  },
+  "offline": {
+    "offline": "No connection.",
+    "waiting_one": "{{count}} entry saved on this phone, waiting to be sent.",
+    "waiting_other": "{{count}} entries saved on this phone, waiting to be sent.",
+    "failed_one": "{{count}} entry could not be sent and needs your attention.",
+    "failed_other": "{{count}} entries could not be sent and need your attention.",
+    "notPersistent": "This browser cannot keep them after the app is closed: stay on this page until they are sent.",
+    "sendNow": "Send now",
+    "review": "Review",
+    "hide": "Hide",
+    "refused": "The server refused this entry.",
+    "discard": "Discard",
+    "discardConfirm": "Discard this entry? It has not been sent and cannot be recovered.",
+    "discardAll": "Discard all",
+    "discardAllConfirm": "Discard all {{count}} entries? None has been sent and they cannot be recovered.",
+    "savedOnPhone": "No connection: saved on this phone. It will be sent when the connection returns.",
+    "savedOnPhoneMinutes": "No connection: saved on this phone and will be sent when the connection returns. Attach the minutes from the meeting once it has been sent.",
+    "namedNeedsConnection": "A list of names is never stored on the phone, so it needs a connection. Record a headcount instead, or save when you are back online.",
+    "kinds": {
+      "session": "Dialogue session",
+      "meeting": "Coordination meeting",
+      "survey": "Awareness survey",
+      "attendance": "Training attendance",
+      "score": "Assessment score"
+    }
+  },
+  "conflicts": {
+    "title": "Offline entries to check",
+    "intro": "Entries saved on a phone without a connection and sent later. Either someone else had changed the same value in the meantime (the phone's value was kept), or the entry looks like a second record of the same event. Check each one, correct it if needed, then mark it checked.",
+    "open_one": "{{count}} to check",
+    "open_other": "{{count}} to check",
+    "none": "Nothing to check.",
+    "kind": "What happened",
+    "record": "Record",
+    "savedOnPhone": "Saved on phone",
+    "sent": "Sent",
+    "markChecked": "Mark checked",
+    "resolved": "Marked as checked.",
+    "kinds": {
+      "overwritten": "Replaced a newer value",
+      "possible_duplicate": "Possible duplicate"
+    },
+    "entities": {
+      "ssc_sessions": "Dialogue session",
+      "ssc_meetings": "Coordination meeting",
+      "ssc_training_attendance": "Training attendance",
+      "ssc_assessments": "Assessment score"
+    }
   }
 }

@@ -11,8 +11,10 @@ Sawa Sawa Champions (SSC) tracks the community paralegal programme: training and
 | Scheduled jobs | `_shared/ssc/jobs.ts`, run by `supabase/functions/scheduler` |
 | Indicators | `_shared/indicators/sawasawa.ts` (sources) and `ssc_indicator_rows` (SQL) |
 | Screens | `src/sawasawa/` (`SawaSawaApp.tsx` routes everything under `/sawasawa/*`) |
-| Strings | `src/i18n/locales/sawasawa.{en,fr}.json`, namespace `sawasawa` |
+| Strings | `src/i18n/locales/sawasawa.<language>.json`, namespace `sawasawa`; languages in `src/sawasawa/languages.ts` |
 | Installable app | `public/sawasawa.webmanifest`, `public/sawasawa-sw.js`, `src/sawasawa/pwa.ts` |
+| Offline entry | `src/sawasawa/offline/` (queue, IndexedDB store, senders); conflicts in `core_sync_conflicts` (`20261209090000`) |
+| Security review | [security/sawasawa-review.md](security/sawasawa-review.md) |
 | Tests | `src/test/db/ssc/*` (database, on PGlite), `src/test/ssc*.test.ts` (logic) |
 
 ## Roles
@@ -43,6 +45,8 @@ Survivor names and contacts are the most sensitive data in the system. How they 
 - **Every read writes a `view` entry to the audit log.** The audit log never contains the name or contact.
 - **Nothing is cached:** responses carry `Cache-Control: no-store`. The case form never saves the name or contact in its draft on the phone. The revealed details hide again after two minutes.
 - **No other code can reach this data.** `src/test/moduleIsolation.test.ts` fails if code outside the module names `ssc_private` or the function.
+- **Bulk reading is limited.** Each user may read 60 survivor records and create 30 per hour (`SURVIVOR_LIMITS` in `_shared/ssc/survivor.ts`); beyond that the function answers 429.
+- **The key can be rotated.** See [security/sawasawa-review.md](security/sawasawa-review.md#rotating-ssc_field_key).
 
 ### One-time setup
 
@@ -60,7 +64,7 @@ Survivor names and contacts are the most sensitive data in the system. How they 
    npx --yes supabase@2 functions deploy ssc-survivor --project-ref zvaurxgtttrgyvjzoedc --use-api
    ```
 
-Until the key is set, the function refuses every call with 500. **No case can be recorded until then,** because every case needs a pseudonym from this function.
+Until the key is set, the function refuses every call with 503. **No case can be recorded until then,** because every case needs a pseudonym from this function.
 
 ## The 48-hour clock
 
@@ -141,4 +145,42 @@ The module is installable on a phone:
 - **What it never touches:** Supabase requests. No case data is ever cached by it.
 - **Form drafts survive a dropped connection,** except survivor name and contact. The app warns before you leave a page with unsaved entries.
 - **The service worker is hand-written** (about 50 lines in `public/sawasawa-sw.js`), not `vite-plugin-pwa` as first planned. This keeps it scoped to `/sawasawa` and adds no new dependency.
-- **A full offline queue** for entries made with no signal is Phase 3.
+
+## Offline entry
+
+Some field forms work with no connection. They are saved on the phone and sent automatically when the connection returns.
+
+| Works offline | Needs a connection |
+|---|---|
+| Dialogue sessions with a headcount | Dialogue sessions with a list of names |
+| Coordination meetings (minutes are attached once the meeting has been sent) | Cases, case events, referrals |
+| Awareness surveys | Survivor name and contact |
+| Training attendance and assessment scores (on a training page already open) | Everything else |
+
+**How it works:**
+
+- **One path.** A form first tries to send. Only if the network fails is the entry kept on the phone (IndexedDB, `src/sawasawa/offline/`).
+- **Safe to resend.** Each entry gets its id on the phone, so a resend after a lost answer is recognised as already sent.
+- **Retries.** Waiting entries are retried when the phone comes back online, every 30 seconds while any wait, and with growing pauses (5 s up to 30 min) after each failure.
+- **Refusals are kept.** If the server refuses an entry (for example the user lost their role), it stays on the phone, marked for attention. Nothing is dropped silently. The user can retry or discard it from the status bar under the menu.
+- **Phone time is kept.** Sessions, meetings and surveys sent from the queue store `device_recorded_at`, the time they were saved on the phone.
+- **Conflicts: last writer wins, and is flagged.** Two cases are flagged in `core_sync_conflicts`. The first is attendance or a score that someone else changed after the phone loaded it. The second is a session or meeting on the same date and district as an existing one (a possible duplicate). Partner supervisors (their organisation) and coordinators review them under **Offline entries** and mark each one checked. The flag holds record ids and field names only.
+- **What is stored on the phone.** Queued entries are plain IndexedDB data in the browser profile. That is why the queue accepts only the kinds above, and refuses any field named like a survivor, contact, phone, email or full name (`assertQueueable`). Free-text notes and action points can still be typed in; field staff should not put names there.
+- **Opening the app offline.** This should work if Sawa Sawa was opened online on that phone before. It is not yet checked on a real phone; it is a manual test step in the Phase 3 PR. It also depends on the sign-in still being held on the phone. The app shell and the offline forms are cached by the service worker. The last copy of the user's roles, the organisation and district lists, dialogue guides, entities, providers and champion names is kept too. Those copies are deleted on sign-out. Unsent entries are kept, and only that user can send them.
+
+## Languages
+
+English is the source and the fallback. French is complete. Luganda, Chichewa and Shona are listed as planned in `src/sawasawa/languages.ts`. To add one, add `src/i18n/locales/sawasawa.<code>.json` (a partial file is fine, because missing strings show in English). `src/test/sscI18n.test.ts` checks every language file's keys and `{{placeholders}}` against English. It also checks that every key the screens use exists. Making a language selectable in the menu is a separate, app-wide step (`src/lib/languagePreference.ts`).
+
+### Country readiness
+
+Places come from `core_districts`, which has a country, and organisations have a country too. Reports and the cross-module report group by both, so a second country needs no schema change. Two Uganda-specific defaults remain, by design for the pilot:
+
+- **Reporting currency.** It is UGX: `ssc_resource_mobilisations.amount_ugx` and indicator SSC-O4-5. A second country needs a decision on the reporting currency. Renaming the column would break existing data, so a new column would be added instead.
+- **Workplan phases.** These are `uganda` and `scale_up`.
+
+The phone-number default for SMS is Uganda (+256); `normaliseMsisdn` takes another country code.
+
+## SMS
+
+Notifications can go by SMS through `_shared/sms.ts`. **It is off.** It needs the `SMS_PROVIDER` function secret, and a notification type that lists `sms` in `core_notification_types.channels`; none does today. See [scheduler.md](scheduler.md#sms). The numbers come from `profiles.phone_number`. Users with no usable number are skipped, and messages carry the case number only, as by email.

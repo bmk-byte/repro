@@ -56,6 +56,17 @@ export const myChampion = async (userId: string) =>
   unwrap<Champion | null>(await sb().from('ssc_champions')
     .select('id, user_id, full_name, email, phone, sex, organisation_id, district_id, cohort_id, certification_status, active, last_activity_at')
     .eq('user_id', userId).maybeSingle());
+/**
+ * Up to 10 champion imports per hour per user (check_rate_limit key
+ * ssc-champion-import:<user id>). Fails open, like the RePropulse bulk
+ * uploads: only an explicit "over the limit" blocks.
+ */
+export async function championImportAllowed(userId: string): Promise<boolean> {
+  const { data, error } = await sb().rpc('check_rate_limit', {
+    p_key: `ssc-champion-import:${userId}`, p_max_count: 10, p_window_seconds: 3600,
+  });
+  return !!error || data !== false;
+}
 export const insertChampions = async (rows: Partial<Champion>[]) =>
   unwrap(await sb().from('ssc_champions').insert(rows));
 export const listCohorts = async () =>
@@ -199,3 +210,15 @@ export const applyToCycle = async (cycleId: string, championId: string, note?: s
   unwrap(await sb().from('ssc_training_applications').insert({ cycle_id: cycleId, champion_id: championId, note: note || null }));
 export const setApplicationStatus = async (id: string, status: string) =>
   unwrap(await sb().from('ssc_training_applications').update({ status }).eq('id', id));
+
+// --- Offline sync conflicts (core_sync_conflicts) --------------------------------
+export interface SyncConflict {
+  id: string; organisation_id: string | null; entity_type: string; entity_id: string; kind: 'overwritten' | 'possible_duplicate';
+  details: Record<string, unknown>; device_recorded_at: string | null; user_id: string; created_at: string;
+}
+export const openSyncConflicts = async () =>
+  unwrap<SyncConflict[]>(await sb().from('core_sync_conflicts')
+    .select('id, organisation_id, entity_type, entity_id, kind, details, device_recorded_at, user_id, created_at')
+    .eq('module', 'sawasawa').is('resolved_at', null).order('created_at', { ascending: false }).limit(200));
+export const resolveSyncConflict = async (id: string) =>
+  unwrap(await sb().rpc('core_resolve_sync_conflict', { p_id: id }));

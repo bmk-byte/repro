@@ -49,9 +49,10 @@ Every change is a SQL migration in `supabase/migrations/`. Never edit production
 |---|---|
 | `docs/architecture-audit.md` | How the system is built today, risks, and the plan for shared platform capabilities |
 | `docs/schema-layout.md` | How the three modules' data is laid out and kept apart |
-| `docs/core-platform.md` | Shared capabilities: module roles, audit log, files, notifications, indicators |
+| `docs/core-platform.md` | Shared capabilities: module roles, audit log, files, notifications, indicators, cross-module reporting |
 | `docs/scheduler.md` | Scheduled jobs and their one-time setup |
-| `docs/sawasawa.md` | Sawa Sawa Champions: roles, survivor data, 48-hour clock, indicators, setup |
+| `docs/sawasawa.md` | Sawa Sawa Champions: roles, survivor data, 48-hour clock, indicators, offline entry, languages, setup |
+| `docs/security/sawasawa-review.md` | Security review of Sawa Sawa: access tests, key rotation, file links, rate limits, Uganda Data Protection and Privacy Act mapping |
 | `docs/SYSTEM_EVOLUTION.md` | History of architecture and security decisions |
 | `docs/DATABASE_GOVERNANCE.md` | How migrations are written, reviewed and applied |
 | `docs/TESTING_STRATEGY.md` | Test layers: Vitest, database tests on PGlite, Deno, pgTAP |

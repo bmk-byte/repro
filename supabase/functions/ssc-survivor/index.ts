@@ -13,10 +13,12 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { buildCorsHeaders } from '../_shared/cors.ts';
-import { FieldCryptoError, importFieldKey } from '../_shared/ssc/fieldCrypto.ts';
-import { handleSurvivorRequest, SurvivorRequestError, type SurvivorPorts } from '../_shared/ssc/survivor.ts';
+import { FieldCryptoError, importFieldKeyRing } from '../_shared/ssc/fieldCrypto.ts';
+import { handleSurvivorRequest, SURVIVOR_LIMITS, SurvivorRequestError, type SurvivorPorts } from '../_shared/ssc/survivor.ts';
+import { checkRateLimitsFailOpen } from '../_shared/rateLimit.ts';
 
-const keyPromise = importFieldKey(Deno.env.get('SSC_FIELD_KEY')).catch((err) => err as Error);
+// Current key plus, during a rotation, the previous one (see fieldCrypto.ts).
+const keyPromise = importFieldKeyRing((name) => Deno.env.get(name)).catch((err) => err as Error);
 
 Deno.serve(async (req) => {
   const cors = buildCorsHeaders(req);
@@ -72,6 +74,14 @@ Deno.serve(async (req) => {
       if (error) throw new Error(`load failed: ${error.code}`);
       const rows = (data ?? []) as { name_enc: string; contact_enc: string | null }[];
       return rows[0] ?? null;
+    },
+    // Like the sign-in limits, this fails open if the limiter itself is
+    // down (and reports that); an explicit "over the limit" always blocks.
+    async withinLimit(action, callerId) {
+      const { blocked } = await checkRateLimitsFailOpen(service, 'ssc-survivor', [
+        { key: `ssc-survivor-${action}:${callerId}`, maxCount: SURVIVOR_LIMITS[action], windowSeconds: 3600 },
+      ]);
+      return !blocked;
     },
   };
 

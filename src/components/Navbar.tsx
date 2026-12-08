@@ -1,12 +1,13 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { Scale, Menu, X, Bell, ChevronDown, LayoutDashboard, Upload, Shield, ShieldCheck, KeyRound, Send, Gavel, BookOpen, ScrollText, Settings, LogOut, User, AlertOctagon, BarChart2, FileSpreadsheet, Award, UserCog, Plus, Layers, Users, History, Gauge } from 'lucide-react';
+import { Scale, Menu, X, Bell, ChevronDown, LayoutDashboard, Upload, Shield, ShieldCheck, KeyRound, Send, Gavel, BookOpen, ScrollText, Settings, LogOut, User, AlertOctagon, BarChart2, FileSpreadsheet, Award, UserCog, Plus, Layers, Users, History, Gauge, BarChart3 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { toast } from '../lib/toast';
 import { Button, LanguageSwitcher } from './ui';
 import { prefetchRoute } from '../lib/routePrefetch';
 import { clearAllFormDrafts } from '../hooks/useFormDraft';
+import { clearCachedModuleRoles } from '../core/access/useModuleRoles';
 import NavDropdown, { type NavMenuItem } from './NavDropdown';
 import NotificationBell from '../core/notifications/NotificationBell';
 import type { ModuleKey } from '../core/access/moduleRoles';
@@ -169,6 +170,7 @@ const Navbar: React.FC<NavbarProps> = ({
     { id: 'scorecard-editor-admin', label: t('nav.scorecardEditors'), icon: UserCog },
     { id: 'module-roles', label: tc('nav.moduleRoles'), icon: Layers },
     { id: 'audit-log', label: tc('nav.auditLog'), icon: History },
+    { id: 'cross-module-report', label: tc('nav.crossModuleReport'), icon: BarChart3 },
   ] : [];
 
   // Every "add content" destination lives under one "New" menu instead of
@@ -185,6 +187,9 @@ const Navbar: React.FC<NavbarProps> = ({
   const handleSignOut = async () => {
     await supabase.auth.signOut();
     clearAllFormDrafts();
+    clearCachedModuleRoles();
+    // Sawa Sawa's offline copies of reference lists (unsent entries are kept).
+    void import('../sawasawa/offline/idbStore').then((m) => m.clearOfflineCaches()).catch(() => {});
     setActiveTab?.('dashboard');
     setUserDropdownOpen(false);
   };

@@ -8,7 +8,8 @@
   "nav": {
     "moduleRoles": "Module roles",
     "auditLog": "Audit log",
-    "indicators": "Indicators"
+    "indicators": "Indicators",
+    "crossModuleReport": "Cross-module report"
   },
   "roles": {
     "title": "Module roles",
@@ -111,5 +112,33 @@
   "sawasawa": {
     "title": "Sawa Sawa Champions",
     "comingSoon": "This module is being set up. Your access is ready; the screens arrive in the next release."
+  },
+  "reporting": {
+    "title": "Cross-module report",
+    "intro": "Monthly counts for each module by country and district: approved RePropulse cases, published scorecards, and Sawa Sawa cases, dialogue sessions and participants. Counts only. You see only modules you hold a role in, and Sawa Sawa case counts of 1 to 4 are hidden so no survivor can be singled out. Each run is recorded in the audit log.",
+    "from": "From",
+    "to": "To",
+    "run": "Show",
+    "csv": "Download CSV",
+    "retry": "Try again",
+    "month": "Month",
+    "module": "Module",
+    "measure": "Measure",
+    "country": "Country",
+    "district": "District",
+    "value": "Count",
+    "suppressed": "<5",
+    "suppressedHelp": "Between 1 and 4: hidden to protect survivors.",
+    "empty": "Nothing recorded in this period.",
+    "badPeriod": "Choose a period of at most five years, with the start before the end.",
+    "notAllowed": "You hold no role that can see this report.",
+    "loadFailed": "The report could not be loaded.",
+    "metrics": {
+      "cases_approved": "Approved cases",
+      "scorecards_published": "Published scorecards",
+      "cases_identified": "Cases identified",
+      "sessions_held": "Dialogue sessions",
+      "session_participants": "Session participants"
+    }
   }
 }

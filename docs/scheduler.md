@@ -71,3 +71,22 @@ $$);
 2. Update the Vault entry with `vault.update_secret`.
 
 Calls between the two steps fail with 403 and are retried on the next tick.
+
+## SMS
+
+Jobs can send SMS through `notify()`, but **SMS is off**. Nothing is sent unless both of these hold:
+
+1. **A provider is configured** in the scheduler function's secrets. Today only Africa's Talking is supported:
+   ```
+   npx --yes supabase@2 secrets set SMS_PROVIDER=africastalking AT_USERNAME=<username> AT_API_KEY=<key> --project-ref zvaurxgtttrgyvjzoedc
+   ```
+   `SMS_SENDER_ID` is optional. With `AT_USERNAME=sandbox`, messages go to Africa's Talking's sandbox, not to real phones. A half-set configuration (for example a missing key) turns SMS off and logs `scheduler: SMS disabled`; email and in-app notifications carry on.
+2. **A notification type lists `sms`.** No type does yet. To add it to, say, the 48-hour breach alert:
+   ```sql
+   update core_notification_types set channels = array_append(channels, 'sms')
+   where key = 'sawasawa.case_rr_breached' and not 'sms' = any(channels);
+   ```
+
+Numbers come from `profiles.phone_number` and are put in international form (+256 by default). Users with no usable number are recorded as `skipped`. Each message is at most two SMS segments (306 characters). Like email, it may carry the case number but never a survivor's details; `notify()` refuses text that looks like personal details.
+
+Choosing a provider is an open question for the programme. Adding another provider is one more case in `createSmsProvider()` in `_shared/sms.ts`.

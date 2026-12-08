@@ -6,8 +6,12 @@ import { Button, Card, Input, Select, Textarea } from '../../../components/ui';
 import { toast } from '../../../lib/toast';
 import { reportError } from '../../../lib/errorReporting';
 import { useFormDraft } from '../../../hooks/useFormDraft';
+import { isNetworkError } from '../../../lib/networkErrors';
 import { useSsc } from '../../SscContext';
-import { addAttendees, addFacilitators, addHeadcounts, createSession, listChampions, listEntities, listGuides } from '../../data/api';
+import { cachedList } from '../../offline/cached';
+import { useSync } from '../../offline/SyncContext';
+import type { SessionPayload } from '../../offline/senders';
+import { addAttendees, addFacilitators, createSession, listChampions, listEntities, listGuides } from '../../data/api';
 import { AGE_BANDS, SEXES } from '../../data/types';
 import { Loadable, PageHeader, errorText, today, useLoad, useUnsavedWarning } from '../../ui';
 
@@ -24,7 +28,8 @@ const cellKey = (sex: string, age: string) => `${sex}|${age}`;
 export default function SessionForm() {
   const { t } = useTranslation('sawasawa');
   const navigate = useNavigate();
-  const { access, champion, districts, orgName } = useSsc();
+  const { userId, access, champion, districts, orgName } = useSsc();
+  const { save, online } = useSync();
   const blank: SessionDraft = {
     organisationId: champion?.organisation_id ?? access.fieldOrgs[0] ?? '', date: today(), districtId: champion?.district_id ?? '',
     location: '', guideId: '', notes: '', mode: 'headcount', counts: {}, attendees: [], facilitators: [], entityId: '', independent: false,
@@ -36,7 +41,13 @@ export default function SessionForm() {
   useUnsavedWarning(dirty);
 
   const state = useLoad(async () => {
-    const [guides, champions, entities] = await Promise.all([listGuides(), listChampions(), listEntities()]);
+    // Kept for use offline; champions as names only.
+    const [guides, champions, entities] = await Promise.all([
+      cachedList(userId, 'guides', listGuides),
+      cachedList(userId, 'championNames', async () =>
+        (await listChampions()).map((c) => ({ id: c.id, full_name: c.full_name, organisation_id: c.organisation_id }))),
+      cachedList(userId, 'entities', listEntities),
+    ]);
     return { guides, champions, entities };
   }, []);
 
@@ -56,29 +67,52 @@ export default function SessionForm() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
+    const facilitators = form.facilitators.filter((f) => f !== champion?.id);
     try {
+      if (form.mode === 'headcount') {
+        // Headcounts can be saved with no connection (offline/queue.ts).
+        const id = crypto.randomUUID();
+        const payload: SessionPayload = {
+          session: {
+            id, organisation_id: form.organisationId, session_date: form.date, district_id: form.districtId || null,
+            location: form.location || null, dialogue_guide_id: form.guideId || null, notes: form.notes || null,
+            entity_id: form.entityId || null, independent_activity: form.independent,
+          },
+          headcounts: Object.entries(form.counts).filter(([, n]) => Number(n) > 0)
+            .map(([k, n]) => ({ sex: k.split('|')[0], age_band: k.split('|')[1], count: Number(n) })),
+          facilitatorIds: facilitators,
+        };
+        const outcome = await save('session', payload as unknown as Record<string, unknown>, id);
+        clearDraft();
+        setDirty(false);
+        toast.success(outcome === 'queued' ? t('offline.savedOnPhone') : t('engagement.sessionSaved'));
+        navigate('/sawasawa/engagement');
+        return;
+      }
+      // A list of names is never kept on the phone: it needs a connection.
+      if (!navigator.onLine) {
+        toast.error(t('offline.namedNeedsConnection'));
+        return;
+      }
       const { id } = await createSession({
         organisation_id: form.organisationId, session_date: form.date, district_id: form.districtId || null,
         location: form.location || null, dialogue_guide_id: form.guideId || null, notes: form.notes || null,
         attendance_mode: form.mode, entity_id: form.entityId || null, independent_activity: form.independent,
       });
-      if (form.mode === 'headcount') {
-        const rows = Object.entries(form.counts).filter(([, n]) => Number(n) > 0)
-          .map(([k, n]) => ({ session_id: id, sex: k.split('|')[0], age_band: k.split('|')[1], count: Number(n) }));
-        if (rows.length) await addHeadcounts(rows);
-      } else {
-        const rows = form.attendees.filter((a) => a.full_name.trim()).map((a) => ({ session_id: id, ...a, full_name: a.full_name.trim() }));
-        if (rows.length) await addAttendees(rows);
-      }
-      const facilitators = form.facilitators.filter((f) => f !== champion?.id);
+      const rows = form.attendees.filter((a) => a.full_name.trim()).map((a) => ({ session_id: id, ...a, full_name: a.full_name.trim() }));
+      if (rows.length) await addAttendees(rows);
       if (facilitators.length) await addFacilitators(facilitators.map((champion_id) => ({ session_id: id, champion_id })));
       clearDraft();
       setDirty(false);
       toast.success(t('engagement.sessionSaved'));
       navigate('/sawasawa/engagement');
     } catch (err) {
-      reportError(err, { context: 'sawasawa:createSession' });
-      toast.error(errorText(err, t('common.saveFailed')));
+      if (isNetworkError(err)) {
+        toast.error(t('offline.namedNeedsConnection'));
+      } else {
+        reportError(err, { context: 'sawasawa:createSession' });
+        toast.error(errorText(err, t('common.saveFailed')));
+      }
     } finally {
       setSaving(false);
     }
@@ -127,6 +161,7 @@ export default function SessionForm() {
                 <option value="headcount">{t('engagement.mode.headcount')}</option>
                 <option value="named">{t('engagement.mode.named')}</option>
               </Select>
+              {!online && form.mode === 'named' && <p className="text-sm text-amber-800">{t('offline.namedNeedsConnection')}</p>}
               {form.mode === 'headcount' ? (
                 <div className="overflow-x-auto">
                   <table className="text-sm">

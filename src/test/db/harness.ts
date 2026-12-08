@@ -53,6 +53,14 @@ export const SSC_MIGRATIONS = [
   '20261208090400_ssc_indicators.sql',
 ];
 
+/** Phase 3: hardening, applied after SSC_MIGRATIONS. */
+export const HARDENING_MIGRATIONS = [
+  ...SSC_MIGRATIONS,
+  '20261209090000_core_sync_conflicts.sql',
+  '20261209090100_reporting_views.sql',
+  '20261209090200_ssc_rate_limit_keys.sql',
+];
+
 export async function createTestDb(
   migrations: string[] = [],
   options: { beforeMigrations?: (t: TestDb) => Promise<void> } = {}

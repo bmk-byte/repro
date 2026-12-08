@@ -4,6 +4,7 @@ import { sscAccess, type SscAccess } from './access';
 import { listDistricts, listOrganisations, myChampion } from './data/api';
 import type { Champion, District, Organisation } from './data/types';
 import { reportError } from '../lib/errorReporting';
+import { cachedList } from './offline/cached';
 
 export interface SscContextValue {
   userId: string;
@@ -28,7 +29,7 @@ export function SscProvider({ userId, grants, children }: { userId: string; gran
 
   React.useEffect(() => {
     let cancelled = false;
-    Promise.all([listOrganisations(), listDistricts()])
+    Promise.all([cachedList(userId, 'organisations', listOrganisations), cachedList(userId, 'districts', listDistricts)])
       .then(([o, d]) => {
         if (!cancelled) {
           setOrganisations(o);
@@ -39,11 +40,11 @@ export function SscProvider({ userId, grants, children }: { userId: string; gran
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [userId]);
 
   React.useEffect(() => {
     let cancelled = false;
-    myChampion(userId)
+    cachedList(userId, 'champion', () => myChampion(userId))
       .then((c) => !cancelled && setChampion(c))
       .catch((err) => reportError(err, { context: 'sawasawa:champion' }));
     return () => {

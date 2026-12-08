@@ -14,7 +14,8 @@
     "registrations": "Inscriptions",
     "dashboard": "Tableau de bord",
     "exports": "Exports",
-    "settings": "Paramètres"
+    "settings": "Paramètres",
+    "conflicts": "Saisies hors ligne"
   },
   "common": {
     "age": "Tranche d'âge",
@@ -364,7 +365,8 @@
     "importN": "Importer {{n}} champions",
     "imported": "{{n}} champions importés",
     "importFailed": "Échec de l'import. Rien n'a été enregistré.",
-    "linkNote": "Le compte sera lié lorsqu'une personne s'inscrira avec cet e-mail."
+    "linkNote": "Le compte sera lié lorsqu'une personne s'inscrira avec cet e-mail.",
+    "tooManyImports": "Trop d'importations au cours de la dernière heure. Réessayez plus tard."
   },
   "providers": {
     "title": "Prestataires de services",
@@ -522,5 +524,54 @@
     "baseline": "Référence",
     "category": "Catégorie",
     "audited": "Chaque export est consigné dans le journal d'audit."
+  },
+  "offline": {
+    "offline": "Pas de connexion.",
+    "waiting_one": "{{count}} saisie enregistrée sur ce téléphone, en attente d'envoi.",
+    "waiting_other": "{{count}} saisies enregistrées sur ce téléphone, en attente d'envoi.",
+    "failed_one": "{{count}} saisie n'a pas pu être envoyée et demande votre attention.",
+    "failed_other": "{{count}} saisies n'ont pas pu être envoyées et demandent votre attention.",
+    "notPersistent": "Ce navigateur ne peut pas les conserver après la fermeture de l'application : restez sur cette page jusqu'à leur envoi.",
+    "sendNow": "Envoyer maintenant",
+    "review": "Voir",
+    "hide": "Masquer",
+    "refused": "Le serveur a refusé cette saisie.",
+    "discard": "Supprimer",
+    "discardConfirm": "Supprimer cette saisie ? Elle n'a pas été envoyée et ne pourra pas être récupérée.",
+    "discardAll": "Tout supprimer",
+    "discardAllConfirm": "Supprimer les {{count}} saisies ? Aucune n'a été envoyée et elles ne pourront pas être récupérées.",
+    "savedOnPhone": "Pas de connexion : enregistré sur ce téléphone. L'envoi se fera au retour de la connexion.",
+    "savedOnPhoneMinutes": "Pas de connexion : enregistré sur ce téléphone, envoi au retour de la connexion. Joignez le compte rendu depuis la réunion une fois celle-ci envoyée.",
+    "namedNeedsConnection": "Une liste de noms n'est jamais conservée sur le téléphone : il faut une connexion. Saisissez un décompte, ou enregistrez une fois la connexion revenue.",
+    "kinds": {
+      "session": "Séance de dialogue",
+      "meeting": "Réunion de coordination",
+      "survey": "Enquête de sensibilisation",
+      "attendance": "Présence en formation",
+      "score": "Note d'évaluation"
+    }
+  },
+  "conflicts": {
+    "title": "Saisies hors ligne à vérifier",
+    "intro": "Saisies faites sur un téléphone sans connexion et envoyées plus tard. Soit quelqu'un d'autre avait modifié la même valeur entre-temps (la valeur du téléphone a été gardée), soit la saisie ressemble à un second enregistrement du même événement. Vérifiez chacune, corrigez si besoin, puis marquez-la comme vérifiée.",
+    "open_one": "{{count}} à vérifier",
+    "open_other": "{{count}} à vérifier",
+    "none": "Rien à vérifier.",
+    "kind": "Ce qui s'est passé",
+    "record": "Enregistrement",
+    "savedOnPhone": "Enregistré sur le téléphone",
+    "sent": "Envoyé",
+    "markChecked": "Marquer comme vérifié",
+    "resolved": "Marqué comme vérifié.",
+    "kinds": {
+      "overwritten": "A remplacé une valeur plus récente",
+      "possible_duplicate": "Doublon possible"
+    },
+    "entities": {
+      "ssc_sessions": "Séance de dialogue",
+      "ssc_meetings": "Réunion de coordination",
+      "ssc_training_attendance": "Présence en formation",
+      "ssc_assessments": "Note d'évaluation"
+    }
   }
 }

@@ -7,7 +7,10 @@ import { toast } from '../../../lib/toast';
 import { reportError } from '../../../lib/errorReporting';
 import { useFormDraft } from '../../../hooks/useFormDraft';
 import { useSsc } from '../../SscContext';
-import { createMeeting, listEntities } from '../../data/api';
+import { cachedList } from '../../offline/cached';
+import { useSync } from '../../offline/SyncContext';
+import type { MeetingPayload } from '../../offline/senders';
+import { listEntities } from '../../data/api';
 import { ACTOR_TYPES } from '../../data/types';
 import { Loadable, PageHeader, errorText, today, useLoad, useUnsavedWarning } from '../../ui';
 
@@ -23,7 +26,8 @@ interface MeetingDraft {
 export default function MeetingForm() {
   const { t } = useTranslation('sawasawa');
   const navigate = useNavigate();
-  const { access, champion, districts, orgName } = useSsc();
+  const { userId, access, champion, districts, orgName } = useSsc();
+  const { save } = useSync();
   const blank: MeetingDraft = {
     organisationId: champion?.organisation_id ?? access.fieldOrgs[0] ?? '', date: today(), districtId: champion?.district_id ?? '',
     title: '', actors: [], actionPoints: '', entityId: '', independent: false,
@@ -34,7 +38,7 @@ export default function MeetingForm() {
   const [saving, setSaving] = React.useState(false);
   const [savedId, setSavedId] = React.useState<string | null>(null);
   useUnsavedWarning(dirty);
-  const entities = useLoad(listEntities, []);
+  const entities = useLoad(() => cachedList(userId, 'entities', listEntities), [userId]);
 
   const update = (patch: Partial<MeetingDraft>) => {
     setForm((f) => {
@@ -49,13 +53,23 @@ export default function MeetingForm() {
     e.preventDefault();
     setSaving(true);
     try {
-      const { id } = await createMeeting({
-        organisation_id: form.organisationId, meeting_date: form.date, district_id: form.districtId || null,
-        title: form.title || null, actor_types: form.actors, action_points: form.actionPoints || null,
-        entity_id: form.entityId || null, independent_activity: form.independent,
-      });
+      const id = crypto.randomUUID();
+      const payload: MeetingPayload = {
+        meeting: {
+          id, organisation_id: form.organisationId, meeting_date: form.date, district_id: form.districtId || null,
+          title: form.title || null, actor_types: form.actors, action_points: form.actionPoints || null,
+          entity_id: form.entityId || null, independent_activity: form.independent,
+        },
+      };
+      const outcome = await save('meeting', payload as unknown as Record<string, unknown>, id);
       clearDraft();
       setDirty(false);
+      if (outcome === 'queued') {
+        // Minutes are files: they can be attached from the meeting once it has been sent.
+        toast.success(t('offline.savedOnPhoneMinutes'));
+        navigate('/sawasawa/engagement');
+        return;
+      }
       setSavedId(id);
       toast.success(t('engagement.meetingSaved'));
     } catch (err) {

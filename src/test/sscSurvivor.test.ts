@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
-import { decryptField, encryptField, importFieldKey, FieldCryptoError } from '../../supabase/functions/_shared/ssc/fieldCrypto.ts';
+import { decryptField, encryptField, importFieldKey, importFieldKeyRing, isOldVersion, FieldCryptoError } from '../../supabase/functions/_shared/ssc/fieldCrypto.ts';
 import { handleSurvivorRequest, SurvivorRequestError, type SurvivorPorts } from '../../supabase/functions/_shared/ssc/survivor.ts';
 
 const keyB64 = (fill: number) => Buffer.alloc(32, fill).toString('base64');
@@ -25,6 +25,34 @@ describe('survivor field encryption', () => {
     const flipped = `${v}:${iv}:${ct.startsWith('A') ? 'B' : 'A'}${ct.slice(1)}`;
     await expect(decryptField(key, flipped, 'SV-ABCDEFGH')).rejects.toBeInstanceOf(FieldCryptoError);
     await expect(decryptField(key, 'v2:x:y', 'SV-ABCDEFGH')).rejects.toThrow(/format/);
+  });
+
+  it('rotates: new values use the current key, values from before stay readable', async () => {
+    const before = await importFieldKeyRing((n) => ({ SSC_FIELD_KEY: keyB64(1) } as Record<string, string>)[n]);
+    expect(before.current).toBe('v1');
+    const old = await encryptField(before, 'Jane Akello', 'SV-ABCDEFGH');
+    expect(old.startsWith('v1:')).toBe(true);
+
+    const during = await importFieldKeyRing((n) => ({
+      SSC_FIELD_KEY: keyB64(2), SSC_FIELD_KEY_VERSION: 'v2', SSC_FIELD_KEY_PREVIOUS: keyB64(1), SSC_FIELD_KEY_PREVIOUS_VERSION: 'v1',
+    } as Record<string, string>)[n]);
+    const fresh = await encryptField(during, 'Jane Akello', 'SV-ABCDEFGH');
+    expect(fresh.startsWith('v2:')).toBe(true);
+    expect(await decryptField(during, old, 'SV-ABCDEFGH')).toBe('Jane Akello');
+    expect(await decryptField(during, fresh, 'SV-ABCDEFGH')).toBe('Jane Akello');
+    expect(isOldVersion(during, old)).toBe(true);
+    expect(isOldVersion(during, fresh)).toBe(false);
+
+    // Once the previous key is removed, anything not re-encrypted is unreadable.
+    const after = await importFieldKeyRing((n) => ({ SSC_FIELD_KEY: keyB64(2), SSC_FIELD_KEY_VERSION: 'v2' } as Record<string, string>)[n]);
+    await expect(decryptField(after, old, 'SV-ABCDEFGH')).rejects.toThrow(/key version/);
+  });
+
+  it('refuses a muddled rotation configuration', async () => {
+    const ring = (vars: Record<string, string>) => importFieldKeyRing((n) => vars[n]);
+    await expect(ring({ SSC_FIELD_KEY: keyB64(1), SSC_FIELD_KEY_VERSION: 'two' })).rejects.toThrow(/look like v1/);
+    await expect(ring({ SSC_FIELD_KEY: keyB64(2), SSC_FIELD_KEY_VERSION: 'v2', SSC_FIELD_KEY_PREVIOUS: keyB64(1) })).rejects.toThrow(/PREVIOUS_VERSION/);
+    await expect(ring({ SSC_FIELD_KEY: keyB64(2), SSC_FIELD_KEY_VERSION: 'v2', SSC_FIELD_KEY_PREVIOUS: keyB64(1), SSC_FIELD_KEY_PREVIOUS_VERSION: 'v2' })).rejects.toThrow(/differ/);
   });
 
   it('refuses a missing or short key', async () => {
@@ -104,5 +132,26 @@ describe('survivor requests', () => {
       await expect(handleSurvivorRequest(body, 'u', key, ports)).rejects.toMatchObject({ status: 400 });
       expect(calls).toEqual([]);
     }
+  });
+
+  it('stops a caller over the hourly limit before any check or decryption', async () => {
+    const key = await importFieldKey(keyB64(1));
+    const { ports, calls } = fakePorts();
+    const used: Record<string, number> = {};
+    ports.withinLimit = vi.fn(async (action: 'create' | 'read', caller: string) => {
+      const k = `${action}:${caller}`;
+      used[k] = (used[k] ?? 0) + 1;
+      return used[k] <= 2;
+    });
+    const read = { action: 'read', caseId: CASE };
+    await handleSurvivorRequest({ action: 'create', organisationId: ORG, name: 'Jane' }, 'u1', key, ports);
+    await handleSurvivorRequest(read, 'u1', key, ports);
+    await handleSurvivorRequest(read, 'u1', key, ports);
+    calls.length = 0;
+    await expect(handleSurvivorRequest(read, 'u1', key, ports)).rejects.toMatchObject({ status: 429 });
+    expect(calls).toEqual([]);
+    // Another user, and the other action, have their own allowance.
+    await expect(handleSurvivorRequest(read, 'u2', key, ports)).resolves.toMatchObject({ name: 'Jane' });
+    expect(ports.withinLimit).toHaveBeenCalledWith('create', 'u1');
   });
 });

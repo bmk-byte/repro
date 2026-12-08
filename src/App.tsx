@@ -45,6 +45,7 @@ const ScorecardEditorAdminPanel = lazyWithRetry(() => import('./scorecard/compon
 const TermsOfUsePage = lazyWithRetry(() => import('./components/legal/TermsOfUsePage'));
 const ModuleRolesAdminPanel = lazyWithRetry(() => import('./core/access/ModuleRolesAdminPanel'));
 const AuditLogAdminPanel = lazyWithRetry(() => import('./core/audit/AuditLogAdminPanel'));
+const CrossModuleReportPanel = lazyWithRetry(() => import('./core/reporting/CrossModuleReportPanel'));
 const IndicatorsPage = lazyWithRetry(() => import('./core/indicators/IndicatorsPage'));
 const SawaSawaApp = lazyWithRetry(() => import('./sawasawa/SawaSawaApp'));
 const VerifyCertificatePage = lazyWithRetry(() => import('./sawasawa/VerifyCertificatePage'));
@@ -553,6 +554,9 @@ function DashboardApp() {
 
               case 'audit-log':
                 return isAdmin ? <AuditLogAdminPanel /> : unavailable;
+
+              case 'cross-module-report':
+                return isAdmin ? <CrossModuleReportPanel /> : unavailable;
 
               case 'indicators':
                 return <IndicatorsPage />;

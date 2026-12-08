@@ -232,7 +232,12 @@ describe('Sawa Sawa indicators', () => {
 
   it('SSC-O2-5 average days to first legal or medical service', async () => {
     const r = await run('SSC-O2-5');
-    expect(r.value).toBeCloseTo(3, 0);
+    // c1 was identified 10 days ago at the current time of day and served on
+    // the date 7 days ago, which counts from midnight UTC: 3 days less the
+    // time of day the test runs. (Was toBeCloseTo(3), which failed after
+    // 12:00 UTC.)
+    expect(r.value).toBeGreaterThan(2);
+    expect(r.value).toBeLessThanOrEqual(3);
   });
 
   it('SSC-O3-1 dialogues, by district', async () => {
